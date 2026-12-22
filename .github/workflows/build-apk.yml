@@ -71,6 +71,7 @@ jobs:
               if(EXISTS "${_HM_REG_FILE}")
                   set_source_files_properties("${_HM_REG_FILE}" PROPERTIES
                       SKIP_UNITY_BUILD_INCLUSION TRUE
+                      SKIP_PRECOMPILE_HEADERS TRUE
                       COMPILE_OPTIONS "-O0;-g0"
                   )
               endif()
@@ -81,6 +82,7 @@ jobs:
                   if(_sz GREATER 524288)
                       set_source_files_properties("${_f}" PROPERTIES
                           SKIP_UNITY_BUILD_INCLUSION TRUE
+                      SKIP_PRECOMPILE_HEADERS TRUE
                           COMPILE_OPTIONS "-O1;-g0"
                       )
                   endif()
