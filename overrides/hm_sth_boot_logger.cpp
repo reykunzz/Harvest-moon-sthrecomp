@@ -1,13 +1,23 @@
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <jni.h>
+#include <atomic>
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
 #include <fcntl.h>
-#include <sys/stat.h>
 
 static const char* kLogPath = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log";
+
+// Bitmask tombol virtual (1 = ditekan, 0 = dilepas)
+std::atomic<uint32_t> g_hm_virtual_pad_bits{0u};
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ps2x_runner_GameActivity_nativeSetVirtualPad(JNIEnv*, jclass, jint pressedBits) {
+    g_hm_virtual_pad_bits.store(static_cast<uint32_t>(pressedBits), std::memory_order_relaxed);
+}
 
 static void hm_signal_handler(int sig) {
     int fd = open(kLogPath, O_WRONLY | O_CREAT | O_APPEND, 0666);

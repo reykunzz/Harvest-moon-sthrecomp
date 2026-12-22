@@ -2,6 +2,7 @@ package com.ps2x.runner;
 
 import android.app.NativeActivity;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -10,17 +11,23 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.PopupWindow;
 
-/**
- * NativeActivity wrapper hosting PS2Recomp's raylib runner plus:
- * - Editable on-screen touch controller (auto-hides if physical gamepad connected)
- * - Compact diagnostic HUD with one-tap SALIN button
- */
 public class GameActivity extends NativeActivity {
 
+    static {
+        try { System.loadLibrary("ps2EntryRunner"); } catch (Throwable ignored) {}
+    }
+
+    public static native void nativeSetVirtualPad(int pressedBits);
+
+    public static void safeSetVirtualPad(int pressedBits) {
+        try { nativeSetVirtualPad(pressedBits); } catch (Throwable ignored) {}
+    }
+
     private GameSettings settings;
+    private PopupWindow overlayPopup;
     private TouchOverlayView touchOverlay;
-    private DiagnosticHudView hudView;
     private Button editBtn;
 
     @Override
@@ -29,25 +36,43 @@ public class GameActivity extends NativeActivity {
         settings = new GameSettings(this);
         settings.exportConfigIni(this);
         applyImmersiveMode();
-        attachOverlays();
+        getWindow().getDecorView().post(this::showOverlayPopup);
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        applyImmersiveMode();
-        refreshOverlayVisibility();
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersiveMode();
+            getWindow().getDecorView().post(this::showOverlayPopup);
+        }
     }
 
-    private void attachOverlays() {
+    @Override
+    protected void onDestroy() {
+        safeSetVirtualPad(0);
+        if (overlayPopup != null && overlayPopup.isShowing()) {
+            try { overlayPopup.dismiss(); } catch (Throwable ignored) {}
+        }
+        super.onDestroy();
+    }
+
+    private void showOverlayPopup() {
+        if (isFinishing() || isDestroyed()) return;
+        if (overlayPopup != null && overlayPopup.isShowing()) {
+            refreshOverlayVisibility();
+            return;
+        }
+
         FrameLayout overlayRoot = new FrameLayout(this);
+        overlayRoot.setBackgroundColor(Color.TRANSPARENT);
 
         touchOverlay = new TouchOverlayView(this, settings);
         overlayRoot.addView(touchOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         if (settings.isShowHud()) {
-            hudView = new DiagnosticHudView(this, settings);
+            DiagnosticHudView hudView = new DiagnosticHudView(this, settings);
             FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START);
@@ -78,10 +103,18 @@ public class GameActivity extends NativeActivity {
         editLp.setMargins(0, dp(10), dp(10), 0);
         overlayRoot.addView(editBtn, editLp);
 
-        addContentView(overlayRoot, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlayPopup = new PopupWindow(overlayRoot,
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, false);
+        overlayPopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        overlayPopup.setTouchable(true);
+        overlayPopup.setOutsideTouchable(false);
+        overlayPopup.setClippingEnabled(false);
 
-        refreshOverlayVisibility();
+        View decor = getWindow().getDecorView();
+        if (decor.getWindowToken() != null) {
+            overlayPopup.showAtLocation(decor, Gravity.NO_GRAVITY, 0, 0);
+            refreshOverlayVisibility();
+        }
     }
 
     private void refreshOverlayVisibility() {
@@ -93,8 +126,7 @@ public class GameActivity extends NativeActivity {
     }
 
     private boolean hasPhysicalGamepad() {
-        int[] ids = InputDevice.getDeviceIds();
-        for (int id : ids) {
+        for (int id : InputDevice.getDeviceIds()) {
             InputDevice dev = InputDevice.getDevice(id);
             if (dev == null) continue;
             int src = dev.getSources();
@@ -107,8 +139,7 @@ public class GameActivity extends NativeActivity {
     }
 
     private void applyImmersiveMode() {
-        View decor = getWindow().getDecorView();
-        decor.setSystemUiVisibility(
+        getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                         | View.SYSTEM_UI_FLAG_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION

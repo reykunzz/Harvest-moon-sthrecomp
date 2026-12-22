@@ -1,9 +1,9 @@
 from pathlib import Path
 
+# --- A. Patch main.cpp (logcat mirror 2MB + IoPaths.cdImage) ---
 mp = Path("PS2Recomp/ps2xRuntime/src/main.cpp")
 ms = mp.read_text()
 
-# 1. Mirror logcat -> hm_sth_boot.log (dibatasi maksimal 2 MB)
 old_log = '__android_log_write(ANDROID_LOG_INFO, "ps2x", line);'
 new_log = (
     old_log + '\n'
@@ -19,9 +19,8 @@ new_log = (
 )
 if old_log in ms and "s_hm_log_bytes" not in ms:
     ms = ms.replace(old_log, new_log, 1)
-    print("OK: logcat mirror (2MB cap) patched")
+    print("OK: main.cpp logcat mirror patched")
 
-# 2. Sambungkan hm_sth.iso ke PS2Runtime::setIoPaths tepat sebelum runtime.run()
 old_run = '        runtime.run();'
 new_run = (
     '        {\n'
@@ -42,6 +41,55 @@ new_run = (
 )
 if old_run in ms and "ioPaths.cdImage" not in ms:
     ms = ms.replace(old_run, new_run, 1)
-    print("OK: IoPaths.cdImage=hm_sth.iso patched")
+    print("OK: main.cpp IoPaths.cdImage patched")
 
 mp.write_text(ms)
+
+# --- B. Patch ps2_runtime.cpp (Fullscreen stretch — hilangkan gepeng 640x224) ---
+rp = Path("PS2Recomp/ps2xRuntime/src/lib/ps2_runtime.cpp")
+rs = rp.read_text()
+old_dst = (
+    "        const Rectangle dstRect{\n"
+    "            (screenWidth - dstWidth) * 0.5f,\n"
+    "            (screenHeight - dstHeight) * 0.5f,\n"
+    "            dstWidth,\n"
+    "            dstHeight};"
+)
+new_dst = "        const Rectangle dstRect{0.0f, 0.0f, screenWidth, screenHeight};"
+if old_dst in rs:
+    rs = rs.replace(old_dst, new_dst, 1)
+    rp.write_text(rs)
+    print("OK: ps2_runtime.cpp fullscreen patched")
+
+# --- C. Patch ps2_pad.cpp (baca bitmask virtual PS2 gamepad dari TouchOverlayView) ---
+pp = Path("PS2Recomp/ps2xRuntime/src/lib/ps2_pad.cpp")
+ps = pp.read_text()
+if "g_hm_virtual_pad_bits" not in ps:
+    decl = "\n#ifdef __ANDROID__\n#include <atomic>\nextern std::atomic<uint32_t> g_hm_virtual_pad_bits;\n#endif\n"
+    ps = decl + ps
+    anchor = "    if (useGamepad)"
+    hook = (
+        "#ifdef __ANDROID__\n"
+        "    {\n"
+        "        const uint32_t vp = g_hm_virtual_pad_bits.load(std::memory_order_relaxed);\n"
+        "        if (vp & (1u << 0))  clearBit(PAD_UP);\n"
+        "        if (vp & (1u << 1))  clearBit(PAD_DOWN);\n"
+        "        if (vp & (1u << 2))  clearBit(PAD_LEFT);\n"
+        "        if (vp & (1u << 3))  clearBit(PAD_RIGHT);\n"
+        "        if (vp & (1u << 4))  clearBit(PAD_CROSS);\n"
+        "        if (vp & (1u << 5))  clearBit(PAD_CIRCLE);\n"
+        "        if (vp & (1u << 6))  clearBit(PAD_SQUARE);\n"
+        "        if (vp & (1u << 7))  clearBit(PAD_TRIANGLE);\n"
+        "        if (vp & (1u << 8))  clearBit(PAD_L1);\n"
+        "        if (vp & (1u << 9))  clearBit(PAD_R1);\n"
+        "        if (vp & (1u << 10)) clearBit(PAD_L2);\n"
+        "        if (vp & (1u << 11)) clearBit(PAD_R2);\n"
+        "        if (vp & (1u << 12)) clearBit(PAD_START);\n"
+        "        if (vp & (1u << 13)) clearBit(PAD_SELECT);\n"
+        "    }\n"
+        "#endif\n"
+    )
+    if anchor in ps:
+        ps = ps.replace(anchor, hook + anchor, 1)
+        pp.write_text(ps)
+        print("OK: ps2_pad.cpp virtual gamepad hook patched")
