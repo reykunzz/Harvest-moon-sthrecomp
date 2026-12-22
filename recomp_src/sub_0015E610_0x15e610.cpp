@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <stdexcept>
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
@@ -234,6 +235,13 @@ label_15e674:
     ctx->pc = 0x15E670u;
     {
         const uint32_t jumpTarget = GPR_U32(ctx, 2);
+        static uint32_t s_last_scene_fn = 0xFFFFFFFFu;
+        if (jumpTarget != s_last_scene_fn) {
+            s_last_scene_fn = jumpTarget;
+            uint16_t curState = (uint16_t)READ16(ADD32(GPR_U32(ctx, 28), 4294936700));
+            fprintf(stderr, "[HM_SCENE] enter state=%u fn=0x%08x\n", (unsigned)curState, jumpTarget);
+            fflush(stderr);
+        }
         SET_GPR_U32(ctx, 31, 0x15E678u);
         ctx->pc = jumpTarget;
         if (!runtime->dispatchGuestBranch(rdram, ctx, jumpTarget, 0x15E670u, 0x15E678u, PS2Runtime::GuestBranchKind::IndirectCall, "JALR")) {
