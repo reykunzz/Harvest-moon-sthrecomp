@@ -48,6 +48,17 @@ jobs:
             cp -f recomp_src/*.h PS2Recomp/ps2xRuntime/src/runner/ 2>/dev/null || true
             cp -f recomp_src/*.h PS2Recomp/ps2xRuntime/include/ 2>/dev/null || true
             sed -i 's|#include <ps2_recompiled_functions.h>|#include "ps2_recompiled_functions.h"|g; s|#include <ps2_recompiled_stubs.h>|#include "ps2_recompiled_stubs.h"|g' PS2Recomp/ps2xRuntime/src/runner/*.cpp
+
+          # Salin android_overlay/ dan boot logger ke PS2Recomp
+          if [ -d "android_overlay" ]; then
+            echo "Menyalin android_overlay/ ke PS2Recomp/android/app/src/main/..."
+            cp -f android_overlay/AndroidManifest.xml PS2Recomp/android/app/src/main/AndroidManifest.xml
+            mkdir -p PS2Recomp/android/app/src/main/java
+            cp -rf android_overlay/java/* PS2Recomp/android/app/src/main/java/
+          fi
+          if [ -f "overrides/hm_sth_boot_logger.cpp" ]; then
+            cp -f overrides/hm_sth_boot_logger.cpp PS2Recomp/ps2xRuntime/src/runner/
+          fi
           else
             echo "PERINGATAN: folder recomp_src/ belum ada — build APK menggunakan placeholder runner bawaan."
           fi
