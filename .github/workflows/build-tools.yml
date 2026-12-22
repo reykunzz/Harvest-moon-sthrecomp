@@ -72,9 +72,9 @@ jobs:
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-28 \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPS2X_BUILD_RUNTIME=OFF \
+            -DPS2X_BUILD_RUNTIME=ON \
             -DPS2X_BUILD_TEST=OFF
-          cmake --build build-arm64 --target ps2_analyzer ps2_recomp -j"$(nproc)"
+          cmake --build build-arm64 -j"$(nproc)"
 
       - name: Collect ARM64 binaries
         run: |
