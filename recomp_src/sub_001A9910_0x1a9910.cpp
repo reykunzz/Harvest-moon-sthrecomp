@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <stdexcept>
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
@@ -465,6 +466,15 @@ void sub_001A9910_0x1a9910(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
     ctx->pc = 0x1a9910u;
 
 label_1a9910:
+    static uint32_t s_s22_cnt = 0;
+    const bool s_s22_log = ((s_s22_cnt++ % 120u) == 0u);
+    uint32_t s_s22_flag = (uint8_t)READ8(ADD32(GPR_U32(ctx, 28), 4294937244));
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] call=%u flag=%u gp77cc=0x%x\n",
+                s_s22_cnt - 1, s_s22_flag,
+                (unsigned)(uint16_t)READ16(ADD32(GPR_U32(ctx, 28), 4294936628)));
+        fflush(stderr);
+    }
     // 0x1a9910: 0x27bdffd0  addiu       $sp, $sp, -0x30
     ctx->pc = 0x1a9910u;
     SET_GPR_S32(ctx, 29, (int32_t)ADD32(GPR_U32(ctx, 29), 4294967248));
@@ -527,6 +537,10 @@ label_1a993c:
     }
     ctx->pc = 0x1A9940u;
 label_1a9940:
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] func_167620=%u\n", GPR_U32(ctx, 2));
+        fflush(stderr);
+    }
     // 0x1a9940: 0x144001a2  bnez        $v0, . + 4 + (0x1A2 << 2)
 label_1a9944:
     if (ctx->pc == 0x1A9944u) {
@@ -561,6 +575,10 @@ label_1a9950:
     }
     ctx->pc = 0x1A9954u;
 label_1a9954:
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] func_219750(3)=%u\n", GPR_U32(ctx, 2));
+        fflush(stderr);
+    }
     // 0x1a9954: 0x1440019d  bnez        $v0, . + 4 + (0x19D << 2)
 label_1a9958:
     if (ctx->pc == 0x1A9958u) {
@@ -1224,6 +1242,10 @@ label_1a9b40:
     }
     ctx->pc = 0x1A9B44u;
 label_1a9b44:
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] branch=lower_1a9b44\n");
+        fflush(stderr);
+    }
     // 0x1a9b44: 0x3c010083  lui         $at, 0x83
     ctx->pc = 0x1a9b44u;
     SET_GPR_S32(ctx, 1, (int32_t)((uint32_t)131 << 16));
