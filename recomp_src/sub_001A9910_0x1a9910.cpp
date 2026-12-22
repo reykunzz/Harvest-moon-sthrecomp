@@ -476,12 +476,8 @@ label_1a9910:
                 (unsigned)(uint16_t)READ16(ADD32(GPR_U32(ctx, 28), 4294936628)));
         fflush(stderr);
     }
-    static uint32_t s_s22_cnt = 0;
-    const bool s_s22_log = ((s_s22_cnt++ % 120u) == 0u);
-    uint32_t s_s22_flag = (uint8_t)READ8(ADD32(GPR_U32(ctx, 28), 4294937244));
     if (s_s22_log) {
         fprintf(stderr, "[HM_S22] call=%u flag=%u gp77cc=0x%x\n",
-                s_s22_cnt - 1, s_s22_flag,
                 (unsigned)(uint16_t)READ16(ADD32(GPR_U32(ctx, 28), 4294936628)));
         fflush(stderr);
     }
