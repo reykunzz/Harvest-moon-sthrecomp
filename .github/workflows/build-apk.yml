@@ -39,6 +39,8 @@ jobs:
             echo "Menyalin file recomp_src/ ke PS2Recomp/ps2xRuntime/src/runner/..."
             cp -f recomp_src/*.cpp PS2Recomp/ps2xRuntime/src/runner/
             cp -f recomp_src/*.h PS2Recomp/ps2xRuntime/src/runner/ 2>/dev/null || true
+            cp -f recomp_src/*.h PS2Recomp/ps2xRuntime/include/ 2>/dev/null || true
+            sed -i 's|#include <ps2_recompiled_functions.h>|#include "ps2_recompiled_functions.h"|g; s|#include <ps2_recompiled_stubs.h>|#include "ps2_recompiled_stubs.h"|g' PS2Recomp/ps2xRuntime/src/runner/*.cpp
           else
             echo "PERINGATAN: folder recomp_src/ belum ada — build APK menggunakan placeholder runner bawaan."
           fi
