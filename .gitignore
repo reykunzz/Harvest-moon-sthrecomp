@@ -1,0 +1,23 @@
+# Game files & local dumps (NEVER commit)
+*.iso
+*.ISO
+*.bin
+*.BIN
+*.cue
+*.CUE
+*.img
+*.IMG
+*.irx
+*.IRX
+*.elf
+*.ELF
+SLUS_*
+SLES_*
+SCUS_*
+SLPM_*
+SYSTEM.CNF
+boot/
+dump/
+generated/
+build/
+out/
