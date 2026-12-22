@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <stdexcept>
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
@@ -19,6 +20,15 @@ void sub_00167620_0x167620(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
 #endif
 
     ctx->pc = 0x167620u;
+    {
+        static uint32_t s_last_busy_mask = 0xFFFFFFFFu;
+        const uint32_t busy_mask = READ32(ADD32(GPR_U32(ctx, 28), 4294936648));
+        if (busy_mask != s_last_busy_mask) {
+            s_last_busy_mask = busy_mask;
+            fprintf(stderr, "[HM_BUSY] mask=0x%08x\n", busy_mask);
+            fflush(stderr);
+        }
+    }
 
     // 0x167620: 0x27bdff40  addiu       $sp, $sp, -0xC0
     ctx->pc = 0x167620u;
