@@ -1,0 +1,64 @@
+name: Build Android APK (SLUS-20251)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Install Android SDK components (34 / NDK / CMake)
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "cmake;3.22.1" || true
+
+      - name: Clone PS2Recomp
+        run: |
+          git clone --recurse-submodules --depth 1 https://github.com/ran-j/PS2Recomp.git PS2Recomp
+
+      - name: Check & copy recompiled C++ sources (if present in repo/private)
+        run: |
+          if [ -d "recomp_src" ]; then
+            echo "Menyalin file recomp_src/ ke PS2Recomp/ps2xRuntime/src/runner/..."
+            cp -f recomp_src/*.cpp PS2Recomp/ps2xRuntime/src/runner/
+            cp -f recomp_src/*.h PS2Recomp/ps2xRuntime/src/runner/ 2>/dev/null || true
+          else
+            echo "PERINGATAN: folder recomp_src/ belum ada — build APK menggunakan placeholder runner bawaan."
+          fi
+
+      - name: Build release APK
+        working-directory: PS2Recomp/android
+        run: |
+          gradle wrapper --gradle-version 8.9
+          ./gradlew assembleRelease \
+            -Pps2xBootElf="/storage/emulated/0/Android/data/com.ps2x.runner/files/SLUS_202.51" \
+            --no-daemon
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist-apk
+          cp PS2Recomp/android/app/build/outputs/apk/release/*.apk dist-apk/
+          ls -lh dist-apk/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hm-sth-android-apk
+          path: dist-apk/
