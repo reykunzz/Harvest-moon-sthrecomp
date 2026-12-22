@@ -19,6 +19,8 @@ void sub_001A9910_0x1a9910(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
     PS_LOG_ENTRY("sub_001A9910_0x1a9910");
 #endif
 
+    static uint32_t s_s22_cnt = 0;
+    bool s_s22_log = false;
     switch (ctx->pc) {
         case 0x1a9910u: goto label_1a9910;
         case 0x1a9914u: goto label_1a9914;
@@ -466,6 +468,14 @@ void sub_001A9910_0x1a9910(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
     ctx->pc = 0x1a9910u;
 
 label_1a9910:
+    s_s22_log = ((s_s22_cnt++ % 120u) == 0u);
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] call=%u flag=%u gp77cc=0x%x\n",
+                s_s22_cnt - 1,
+                (unsigned)(uint8_t)READ8(ADD32(GPR_U32(ctx, 28), 4294937244)),
+                (unsigned)(uint16_t)READ16(ADD32(GPR_U32(ctx, 28), 4294936628)));
+        fflush(stderr);
+    }
     static uint32_t s_s22_cnt = 0;
     const bool s_s22_log = ((s_s22_cnt++ % 120u) == 0u);
     uint32_t s_s22_flag = (uint8_t)READ8(ADD32(GPR_U32(ctx, 28), 4294937244));
@@ -541,6 +551,10 @@ label_1a9940:
         fprintf(stderr, "[HM_S22] func_167620=%u\n", GPR_U32(ctx, 2));
         fflush(stderr);
     }
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] func_167620=%u\n", GPR_U32(ctx, 2));
+        fflush(stderr);
+    }
     // 0x1a9940: 0x144001a2  bnez        $v0, . + 4 + (0x1A2 << 2)
 label_1a9944:
     if (ctx->pc == 0x1A9944u) {
@@ -575,6 +589,10 @@ label_1a9950:
     }
     ctx->pc = 0x1A9954u;
 label_1a9954:
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] func_219750(3)=%u\n", GPR_U32(ctx, 2));
+        fflush(stderr);
+    }
     if (s_s22_log) {
         fprintf(stderr, "[HM_S22] func_219750(3)=%u\n", GPR_U32(ctx, 2));
         fflush(stderr);
@@ -1242,6 +1260,10 @@ label_1a9b40:
     }
     ctx->pc = 0x1A9B44u;
 label_1a9b44:
+    if (s_s22_log) {
+        fprintf(stderr, "[HM_S22] branch=lower_1a9b44\n");
+        fflush(stderr);
+    }
     if (s_s22_log) {
         fprintf(stderr, "[HM_S22] branch=lower_1a9b44\n");
         fflush(stderr);
