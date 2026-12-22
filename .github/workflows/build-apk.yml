@@ -6,6 +6,7 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -20,6 +21,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-arm64-ps2recomp-v1
+          max-size: 1G
 
       - name: Install Android SDK components (34 / NDK / CMake)
         run: |
@@ -44,6 +51,41 @@ jobs:
           else
             echo "PERINGATAN: folder recomp_src/ belum ada — build APK menggunakan placeholder runner bawaan."
           fi
+
+      - name: Speed up ps2EntryRunner compile
+        run: |
+          CCACHE_BIN="$(which ccache)"
+          echo "Menggunakan ccache di: $CCACHE_BIN"
+
+          sed -i "s|'-DCMAKE_BUILD_TYPE=RelWithDebInfo'|'-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_COMPILER_LAUNCHER=${CCACHE_BIN}', '-DCMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_BIN}'|g" PS2Recomp/android/app/build.gradle
+          sed -i "s|'-DPS2X_RUNNER_UNITY_BUILD_BATCH_SIZE=32'|'-DPS2X_RUNNER_UNITY_BUILD_BATCH_SIZE=16'|g" PS2Recomp/android/app/build.gradle
+
+          cat >> PS2Recomp/ps2xRuntime/CMakeLists.txt << 'CMAKE_EOF'
+
+          # --- Harvest Moon STH Android CI build speedup ---
+          if(TARGET ps2EntryRunner)
+              target_compile_options(ps2EntryRunner PRIVATE -O1 -g0)
+
+              set(_HM_REG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/runner/register_functions.cpp")
+              if(EXISTS "${_HM_REG_FILE}")
+                  set_source_files_properties("${_HM_REG_FILE}" PROPERTIES
+                      SKIP_UNITY_BUILD_INCLUSION TRUE
+                      COMPILE_OPTIONS "-O0;-g0"
+                  )
+              endif()
+
+              file(GLOB _HM_RUNNER_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/src/runner/sub_*.cpp")
+              foreach(_f IN LISTS _HM_RUNNER_SRCS)
+                  file(SIZE "${_f}" _sz)
+                  if(_sz GREATER 524288)
+                      set_source_files_properties("${_f}" PROPERTIES
+                          SKIP_UNITY_BUILD_INCLUSION TRUE
+                          COMPILE_OPTIONS "-O1;-g0"
+                      )
+                  endif()
+              endforeach()
+          endif()
+          CMAKE_EOF
 
       - name: Build release APK
         working-directory: PS2Recomp/android
