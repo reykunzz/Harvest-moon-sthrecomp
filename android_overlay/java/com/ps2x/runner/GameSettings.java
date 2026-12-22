@@ -96,7 +96,7 @@ public final class GameSettings {
     }
 
     public boolean isAutoHideTouchOnGamepad() {
-        return prefs.getBoolean("auto_hide_touch_gamepad", true);
+        return prefs.getBoolean("auto_hide_touch_gamepad", false);
     }
 
     public void setAutoHideTouchOnGamepad(boolean enabled) {
