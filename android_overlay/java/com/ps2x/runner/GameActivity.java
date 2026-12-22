@@ -119,7 +119,7 @@ public class GameActivity extends NativeActivity {
 
     private void refreshOverlayVisibility() {
         boolean showTouch = settings.isTouchEnabled()
-                && !(settings.false && hasPhysicalGamepad());
+                && !(false && hasPhysicalGamepad());
         int vis = showTouch ? View.VISIBLE : View.GONE;
         if (touchOverlay != null) touchOverlay.setVisibility(vis);
         if (editBtn != null) editBtn.setVisibility(vis);
