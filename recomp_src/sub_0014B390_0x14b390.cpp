@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <stdexcept>
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
@@ -483,6 +484,23 @@ label_14b5a4:
     // 0x14b5a4: 0x24030003  addiu       $v1, $zero, 0x3
     ctx->pc = 0x14b5a4u;
     SET_GPR_S32(ctx, 3, (int32_t)ADD32(GPR_U32(ctx, 0), 3));
+    {
+        static uint32_t s_f_cnt = 0;
+        if ((s_f_cnt++ % 500u) == 0u) {
+            uint32_t slot = READ32(ADD32(GPR_U32(ctx, 29), 16));
+            uint32_t bits_c = READ32(ADD32(slot, 0));
+            uint32_t bits_t = READ32(ADD32(slot, 16));
+            uint32_t bits_d = READ32(ADD32(slot, 32));
+            float fc, ft, fd;
+            std::memcpy(&fc, &bits_c, 4);
+            std::memcpy(&ft, &bits_t, 4);
+            std::memcpy(&fd, &bits_d, 4);
+            fprintf(stderr, "[HM_FADE] slot=0x%x R=%.4f->%.4f d=%.4f s0=%u mask=0x%x\n",
+                    slot, fc, ft, fd, GPR_U32(ctx, 16),
+                    READ32(ADD32(GPR_U32(ctx, 28), 4294936648)));
+            fflush(stderr);
+        }
+    }
     // 0x14b5a8: 0x16030006  bne         $s0, $v1, . + 4 + (0x6 << 2)
     ctx->pc = 0x14B5A8u;
     {
