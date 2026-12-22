@@ -56,17 +56,75 @@ jobs:
             mkdir -p PS2Recomp/android/app/src/main/java
             cp -rf android_overlay/java/* PS2Recomp/android/app/src/main/java/
           fi
-          # Tulis semua output stdout/stderr dari redirectStdioToLogcat() ke hm_sth_boot.log
+          # Patch main.cpp: mirror logcat -> hm_sth_boot.log (max 2 MB) + set IoPaths.cdImage = hm_sth.iso
           python3 - << 'INNER_PY'
           mp = "PS2Recomp/ps2xRuntime/src/main.cpp"
           ms = open(mp).read()
-          target = '__android_log_write(ANDROID_LOG_INFO, "ps2x", line);'
-          repl = target + '\n                                             if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) { std::fputs(line, lf); std::fputc(\'\\n\', lf); std::fclose(lf); }'
-          if target in ms and "hm_sth_boot.log" not in ms:
-              open(mp, "w").write(ms.replace(target, repl, 1))
-              print("Patched main.cpp to mirror logcat -> hm_sth_boot.log")
-          else:
-              print("main.cpp already patched or target not found")
+
+          # 1. Mirror logcat dengan batas ukuran 2 MB
+          old_log = '__android_log_write(ANDROID_LOG_INFO, "ps2x", line);'
+          new_log = (
+              old_log + '
+'
+              '                                             static long s_hm_log_bytes = 0;
+'
+              '                                             if (s_hm_log_bytes < 2 * 1024 * 1024) {
+'
+              '                                                 if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+'
+              '                                                     size_t n = std::fputs(line, lf); (void)n;
+'
+              '                                                     std::fputc(\'\n\', lf);
+'
+              '                                                     std::fclose(lf);
+'
+              '                                                     s_hm_log_bytes += static_cast<long>(std::strlen(line) + 1);
+'
+              '                                                 }
+'
+              '                                             }'
+          )
+          if old_log in ms and "s_hm_log_bytes" not in ms:
+              ms = ms.replace(old_log, new_log, 1)
+
+          # 2. Sambungkan hm_sth.iso ke PS2Runtime::setIoPaths setelah loadELF
+          old_run = '        runtime.run();'
+          new_run = (
+              '        {
+'
+              '            PS2Runtime::IoPaths ioPaths = PS2Runtime::getIoPaths();
+'
+              '            const std::filesystem::path gameDir = pathObj.parent_path();
+'
+              '            const std::filesystem::path isoPath = gameDir / "hm_sth.iso";
+'
+              '            if (std::filesystem::exists(isoPath)) {
+'
+              '                ioPaths.cdImage = isoPath;
+'
+              '                ioPaths.cdRoot = gameDir;
+'
+              '                ioPaths.mcRoot = gameDir / "saves";
+'
+              '                PS2Runtime::setIoPaths(ioPaths);
+'
+              '                std::cout << "[HM_STH] Configured CD image: " << isoPath.string() << std::endl;
+'
+              '            } else {
+'
+              '                std::cerr << "[HM_STH] WARNING: hm_sth.iso not found at " << isoPath.string() << std::endl;
+'
+              '            }
+'
+              '        }
+'
+              '        runtime.run();'
+          )
+          if old_run in ms and "ioPaths.cdImage" not in ms:
+              ms = ms.replace(old_run, new_run, 1)
+
+          open(mp, "w").write(ms)
+          print("Patched main.cpp successfully!")
           INNER_PY
           if [ -f "overrides/hm_sth_boot_logger.cpp" ]; then
             cp -f overrides/hm_sth_boot_logger.cpp PS2Recomp/ps2xRuntime/src/runner/
