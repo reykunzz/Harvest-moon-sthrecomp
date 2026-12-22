@@ -8,8 +8,8 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Persistent settings inspired by Rumble-Racing-Android / HCTP-PS2Recomp / GodHand-PS2Recomp.
- * Defaults are tuned conservatively for Mali-G72 / Vulkan 1.1 mid-range Android devices.
+ * Persistent settings for Harvest Moon: Save the Homeland (SLUS-20251) native Android port.
+ * Defaults are tuned for Mali-G72 / Samsung Galaxy S9+ & DeX.
  */
 public final class GameSettings {
 
@@ -63,6 +63,14 @@ public final class GameSettings {
         prefs.edit().putFloat("resolution_scale", scale).apply();
     }
 
+    public String getAspectMode() {
+        return prefs.getString("aspect_mode", "4:3");
+    }
+
+    public void setAspectMode(String mode) {
+        prefs.edit().putString("aspect_mode", "16:9".equals(mode) ? "16:9" : "4:3").apply();
+    }
+
     public int getFpsCap() {
         return prefs.getInt("fps_cap", 60);
     }
@@ -95,6 +103,14 @@ public final class GameSettings {
         prefs.edit().putBoolean("touch_enabled", enabled).apply();
     }
 
+    public boolean isAnalogStickEnabled() {
+        return prefs.getBoolean("analog_stick_enabled", true);
+    }
+
+    public void setAnalogStickEnabled(boolean enabled) {
+        prefs.edit().putBoolean("analog_stick_enabled", enabled).apply();
+    }
+
     public boolean isAutoHideTouchOnGamepad() {
         return prefs.getBoolean("auto_hide_touch_gamepad", false);
     }
@@ -104,11 +120,11 @@ public final class GameSettings {
     }
 
     public int getTouchOpacity() {
-        return prefs.getInt("touch_opacity", 70);
+        return prefs.getInt("touch_opacity", 75);
     }
 
     public void setTouchOpacity(int opacity) {
-        prefs.edit().putInt("touch_opacity", Math.max(20, Math.min(100, opacity))).apply();
+        prefs.edit().putInt("touch_opacity", Math.max(25, Math.min(100, opacity))).apply();
     }
 
     public int getTouchScale() {
@@ -163,22 +179,17 @@ public final class GameSettings {
         }
     }
 
-    /**
-     * Writes a simple INI file inside app-private storage so native C++ code
-     * can read the user's graphics/audio preferences directly on boot.
-     */
     public void exportConfigIni(Context context) {
         File dir = getGameFilesDir(context);
         if (dir == null) return;
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
+        if (!dir.exists()) dir.mkdirs();
         StringBuilder sb = new StringBuilder();
         sb.append("[general]\n");
         sb.append("language=").append(getLanguage()).append('\n');
         sb.append("preset=").append(getPreset()).append('\n');
         sb.append("auto_resolution=").append(isAutoResolution() ? 1 : 0).append('\n');
         sb.append("resolution_scale=").append(getResolutionScale()).append('\n');
+        sb.append("aspect_mode=").append(getAspectMode()).append('\n');
         sb.append("fps_cap=").append(getFpsCap()).append('\n');
         sb.append("show_hud=").append(isShowHud() ? 1 : 0).append('\n');
         sb.append("\n[audio]\n");
@@ -186,6 +197,7 @@ public final class GameSettings {
         sb.append("volume=").append(getAudioVolume()).append('\n');
         sb.append("\n[input]\n");
         sb.append("touch_enabled=").append(isTouchEnabled() ? 1 : 0).append('\n');
+        sb.append("analog_stick=").append(isAnalogStickEnabled() ? 1 : 0).append('\n');
         sb.append("auto_hide_on_gamepad=").append(isAutoHideTouchOnGamepad() ? 1 : 0).append('\n');
 
         File out = new File(dir, CONFIG_FILE_NAME);

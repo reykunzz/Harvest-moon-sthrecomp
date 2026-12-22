@@ -3,6 +3,8 @@
 
     <application
         android:label="HM: Save the Homeland"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:hasCode="true"
         android:isGame="true"
         android:allowBackup="false"
@@ -31,7 +33,6 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:exported="false"
             android:screenOrientation="sensorLandscape">
-            <!-- Runner shared library built by ps2xRuntime/CMakeLists.txt -->
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="ps2EntryRunner" />
