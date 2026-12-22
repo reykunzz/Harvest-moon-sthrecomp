@@ -40,7 +40,7 @@ jobs:
         run: |
           git clone --recurse-submodules --depth 1 https://github.com/ran-j/PS2Recomp.git PS2Recomp
 
-      - name: Check & copy recompiled C++ sources (if present in repo/private)
+      - name: Copy recompiled sources, overlay & patch main.cpp
         run: |
           if [ -d "recomp_src" ]; then
             echo "Menyalin file recomp_src/ ke PS2Recomp/ps2xRuntime/src/runner/..."
@@ -48,90 +48,20 @@ jobs:
             cp -f recomp_src/*.h PS2Recomp/ps2xRuntime/src/runner/ 2>/dev/null || true
             cp -f recomp_src/*.h PS2Recomp/ps2xRuntime/include/ 2>/dev/null || true
             sed -i 's|#include <ps2_recompiled_functions.h>|#include "ps2_recompiled_functions.h"|g; s|#include <ps2_recompiled_stubs.h>|#include "ps2_recompiled_stubs.h"|g' PS2Recomp/ps2xRuntime/src/runner/*.cpp
+          fi
 
-          # Salin android_overlay/ dan boot logger ke PS2Recomp
           if [ -d "android_overlay" ]; then
             echo "Menyalin android_overlay/ ke PS2Recomp/android/app/src/main/..."
             cp -f android_overlay/AndroidManifest.xml PS2Recomp/android/app/src/main/AndroidManifest.xml
             mkdir -p PS2Recomp/android/app/src/main/java
             cp -rf android_overlay/java/* PS2Recomp/android/app/src/main/java/
           fi
-          # Patch main.cpp: mirror logcat -> hm_sth_boot.log (max 2 MB) + set IoPaths.cdImage = hm_sth.iso
-          python3 - << 'INNER_PY'
-          mp = "PS2Recomp/ps2xRuntime/src/main.cpp"
-          ms = open(mp).read()
 
-          # 1. Mirror logcat dengan batas ukuran 2 MB
-          old_log = '__android_log_write(ANDROID_LOG_INFO, "ps2x", line);'
-          new_log = (
-              old_log + '
-'
-              '                                             static long s_hm_log_bytes = 0;
-'
-              '                                             if (s_hm_log_bytes < 2 * 1024 * 1024) {
-'
-              '                                                 if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
-'
-              '                                                     size_t n = std::fputs(line, lf); (void)n;
-'
-              '                                                     std::fputc(\'\n\', lf);
-'
-              '                                                     std::fclose(lf);
-'
-              '                                                     s_hm_log_bytes += static_cast<long>(std::strlen(line) + 1);
-'
-              '                                                 }
-'
-              '                                             }'
-          )
-          if old_log in ms and "s_hm_log_bytes" not in ms:
-              ms = ms.replace(old_log, new_log, 1)
-
-          # 2. Sambungkan hm_sth.iso ke PS2Runtime::setIoPaths setelah loadELF
-          old_run = '        runtime.run();'
-          new_run = (
-              '        {
-'
-              '            PS2Runtime::IoPaths ioPaths = PS2Runtime::getIoPaths();
-'
-              '            const std::filesystem::path gameDir = pathObj.parent_path();
-'
-              '            const std::filesystem::path isoPath = gameDir / "hm_sth.iso";
-'
-              '            if (std::filesystem::exists(isoPath)) {
-'
-              '                ioPaths.cdImage = isoPath;
-'
-              '                ioPaths.cdRoot = gameDir;
-'
-              '                ioPaths.mcRoot = gameDir / "saves";
-'
-              '                PS2Runtime::setIoPaths(ioPaths);
-'
-              '                std::cout << "[HM_STH] Configured CD image: " << isoPath.string() << std::endl;
-'
-              '            } else {
-'
-              '                std::cerr << "[HM_STH] WARNING: hm_sth.iso not found at " << isoPath.string() << std::endl;
-'
-              '            }
-'
-              '        }
-'
-              '        runtime.run();'
-          )
-          if old_run in ms and "ioPaths.cdImage" not in ms:
-              ms = ms.replace(old_run, new_run, 1)
-
-          open(mp, "w").write(ms)
-          print("Patched main.cpp successfully!")
-          INNER_PY
           if [ -f "overrides/hm_sth_boot_logger.cpp" ]; then
             cp -f overrides/hm_sth_boot_logger.cpp PS2Recomp/ps2xRuntime/src/runner/
           fi
-          else
-            echo "PERINGATAN: folder recomp_src/ belum ada — build APK menggunakan placeholder runner bawaan."
-          fi
+
+          python3 scripts/patch_main.py
 
       - name: Speed up ps2EntryRunner compile
         run: |
@@ -163,7 +93,7 @@ jobs:
                   if(_sz GREATER 524288)
                       set_source_files_properties("${_f}" PROPERTIES
                           SKIP_UNITY_BUILD_INCLUSION TRUE
-                      SKIP_PRECOMPILE_HEADERS TRUE
+                          SKIP_PRECOMPILE_HEADERS TRUE
                           COMPILE_OPTIONS "-O1;-g0"
                       )
                   endif()
