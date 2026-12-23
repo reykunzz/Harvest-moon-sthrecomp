@@ -71,6 +71,8 @@ jobs:
 
           python3 scripts/patch_main.py
           python3 scripts/patch_logs.py
+          cp -f overrides/hm_pcsx2gs_runtime.cpp PS2Recomp/ps2xRuntime/src/runner/
+          python3 scripts/patch_pcsx2gs_wire.py
 
       - name: Speed up ps2EntryRunner compile
         run: |
