@@ -1352,8 +1352,8 @@ label_1a9b84:
         uint32_t rkey = (v0_ret << 24) ^ (btn_ret << 4);
         if (rkey != s_ret_key || (s_ret_n % 60u) == 0u) {
             s_ret_key = rkey;
-            fprintf(stderr, "[HM_S22_RET] n=%u v0=%u btn=0x%x busy=0x%x\n",
-                    s_ret_n, v0_ret, btn_ret, READ32(ADD32(GPR_U32(ctx, 28), 4294936648)));
+            // [muted] fprintf(stderr, "[HM_S22_RET] n=%u v0=%u btn=0x%x busy=0x%x\n",
+                    // [muted] s_ret_n, v0_ret, btn_ret, READ32(ADD32(GPR_U32(ctx, 28), 4294936648)));
             fflush(stderr);
         }
         s_ret_n++;
@@ -1407,7 +1407,7 @@ label_1a9b9c:
         uint32_t key = (btn << 16) ^ (start << 8) ^ id ^ (flg << 4);
         if (key != s_last_key || (s_cnt % 180u) == 0u) {
             s_last_key = key;
-            fprintf(stderr, "[HM_S22_CHK] n=%u btn=0x%x start=0x%x id=%u flag=%u\n", s_cnt, btn, start, id, flg);
+            // [muted] fprintf(stderr, "[HM_S22_CHK] n=%u btn=0x%x start=0x%x id=%u flag=%u\n", s_cnt, btn, start, id, flg);
             fflush(stderr);
         }
         s_cnt++;

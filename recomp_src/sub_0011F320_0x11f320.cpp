@@ -28,6 +28,22 @@ void sub_0011F320_0x11f320(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
 
     ctx->pc = 0x11f320u;
 
+    {
+        static uint32_t s_dma_vif = 0, s_dma_gif = 0;
+        const uint32_t ch = GPR_U32(ctx, 6) & 0xFFu;
+        const uint32_t addr = GPR_U32(ctx, 4);
+        if (ch == 1u) {
+            if (++s_dma_vif <= 10u || (s_dma_vif % 60u) == 0u) {
+                fprintf(stderr, "[HM_DMA_SUB] VIF1(3D) n=%u addr=0x%x\n", s_dma_vif, addr);
+                fflush(stderr);
+            }
+        } else {
+            if (++s_dma_gif <= 10u || (s_dma_gif % 60u) == 0u) {
+                fprintf(stderr, "[HM_DMA_SUB] GIF(2D) ch=%u n=%u addr=0x%x\n", ch, s_dma_gif, addr);
+                fflush(stderr);
+            }
+        }
+    }
     // 0x11f320: 0x27bdfff0  addiu       $sp, $sp, -0x10
     ctx->pc = 0x11f320u;
     SET_GPR_S32(ctx, 29, (int32_t)ADD32(GPR_U32(ctx, 29), 4294967280));

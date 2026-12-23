@@ -78,7 +78,7 @@ jobs:
 
           # --- Harvest Moon STH Android CI build speedup ---
           if(TARGET ps2EntryRunner)
-              target_compile_options(ps2EntryRunner PRIVATE -O1 -g0)
+              target_compile_options(ps2EntryRunner PRIVATE -O2 -g0)
 
               set(_HM_REG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/runner/register_functions.cpp")
               if(EXISTS "${_HM_REG_FILE}")
