@@ -59,15 +59,19 @@ def patch_3d_pipe():
                 s = "#include <iostream>\n" + s
             target = "m_activeMemory->submitGifPacket(GifPathId::Path1, m_xgkick.packet.data(), m_xgkick.totalBytes);"
             if target in s:
+                orig_if = "if (m_activeMemory)\n        " + target
                 rep = (
-                    "static uint32_t s_hm_xg = 0;\n"
+                    "if (m_activeMemory) {\n"
+                    "        static uint32_t s_hm_xg = 0;\n"
                     "        ++s_hm_xg;\n"
                     "        if (s_hm_xg <= 3 || (s_hm_xg % 200) == 0) {\n"
                     '            std::cout << "[HM_3D_PIPE] XGKICK n=" << s_hm_xg << " bytes=" << m_xgkick.totalBytes << std::endl;\n'
                     "        }\n"
-                    "        " + target
+                    "        " + target + "\n"
+                    "    }"
                 )
-                s = s.replace(target, rep, 1)
+                assert orig_if in s, "if (m_activeMemory) block not found"
+                s = s.replace(orig_if, rep, 1)
                 vu.write_text(s, encoding="utf-8")
                 print("[patch_logs] patched HM_3D_XGKICK")
             else:
