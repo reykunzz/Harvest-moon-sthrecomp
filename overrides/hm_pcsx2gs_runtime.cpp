@@ -193,7 +193,15 @@ extern "C" void hm_pcsx2gs_gif(const uint8_t *data, uint32_t sizeBytes) {
     if (!g_active.load(std::memory_order_acquire) || !g_api || !g_api->gif || !data) return;
     const uint32_t qwc = sizeBytes / 16u;
     if (qwc == 0u) return;
+    static uint32_t s_big_logs = 0;
+    if (qwc > 64u && s_big_logs < 5u) {
+        ++s_big_logs;
+        __android_log_print(ANDROID_LOG_INFO, "hm-vk", "BIG GIF enter qwc=%u total=%llu", qwc, static_cast<unsigned long long>(g_gif_calls));
+    }
     g_api->gif(data, qwc);
+    if (qwc > 64u && s_big_logs <= 5u && g_gif_calls < 700u) {
+        __android_log_print(ANDROID_LOG_INFO, "hm-vk", "BIG GIF exit qwc=%u", qwc);
+    }
     ++g_gif_calls;
     if (g_gif_calls <= 3u || (g_gif_calls % 5000u) == 0u) {
         __android_log_print(ANDROID_LOG_INFO, "hm-vk", "GIF calls=%llu last_qwc=%u",

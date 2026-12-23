@@ -64,7 +64,7 @@ if rt.exists():
             "        void *win = GetWindowHandle();\n"
             "        const uint32_t sw = static_cast<uint32_t>(GetScreenWidth());\n"
             "        const uint32_t sh = static_cast<uint32_t>(GetScreenHeight());\n"
-            "        hm_pcsx2gs_try_open(win, sw, sh, 1.0f, 0u);\n"
+            "        hm_pcsx2gs_try_open(nullptr, 0u, 0u, 1.0f, 0u);\n"
             "    }\n"
             "#endif\n"
             + anchor + "\n"

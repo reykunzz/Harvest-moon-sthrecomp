@@ -7,6 +7,19 @@
 
 #include <android/log.h>
 #include <cstdio>
+// HM_STDERR_LOG_MIRROR
+#ifndef HM_LOG_MIRROR_DEFINED
+#define HM_LOG_MIRROR_DEFINED
+#define __android_log_print(prio, tag, fmt, ...) \
+    do { \
+        (__android_log_print)((prio), (tag), (fmt), ##__VA_ARGS__); \
+        std::fprintf(stderr, "[%s] ", (tag)); \
+        std::fprintf(stderr, (fmt), ##__VA_ARGS__); \
+        std::fputc('\n', stderr); \
+        std::fflush(stderr); \
+    } while (0)
+#endif
+#include <cstdio>
 #include <cstring>
 
 namespace {
@@ -28,7 +41,7 @@ int HmOpen(const Pcsx2GsOpenParams *params) {
     options.UpscaleMultiplier = params->scale > 0.0f ? params->scale : 1.0f;
     options.AspectRatio = params->stretch ? AspectRatioType::Stretch : AspectRatioType::R4_3;
     options.DisableFramebufferFetch = false;
-    options.EnableAdrenoFramebufferFetch = true;
+    options.EnableAdrenoFramebufferFetch = false;
     options.OverrideTextureBarriers = 2;
     options.AccurateBlendingUnit = AccBlendLevel::Minimum;
     options.UserHacks_DisableSafeFeatures = true;
