@@ -47,7 +47,7 @@ if gs.exists():
     z_chk = "        if (!zpass)\n            continue;"
     z_rep = (
         "        // HM_Z_FIX_FAST\n"
-        "        if (!zpass && zbp == 4480u && depthRaw[i] == 1334787u)\n"
+        "        if (!zpass && zbp == 4480u)\n"
         "            zpass = true;\n"
         "        if (!zpass)\n"
         "            continue;"
