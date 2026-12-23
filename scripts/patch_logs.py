@@ -287,7 +287,7 @@ def patch_hm_reject_detail():
         t = t.replace(marker, inject, 1)
     amarker = "        if (mask[i] == 0u)"
     if amarker in t:
-        ainject = """        if (mask[i] == 0u && rowInScissor && x >= ctx.scissor.x0 && x <= ctx.scissor.x1)
+        ainject = """        if (mask[i] == 0u && rowInScissor && span.x[i] >= ctx.scissor.x0 && span.x[i] <= ctx.scissor.x1)
         {
             static std::atomic<uint32_t> s_hm_ad_n{0};
             const uint32_t an = s_hm_ad_n.fetch_add(1u, std::memory_order_relaxed);
