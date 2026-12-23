@@ -104,3 +104,47 @@ def patch_batch_v1():
         gs.write_text(s, encoding="utf-8")
 
 patch_batch_v1()
+
+
+# HM_SPAN_A01_PATCH
+def patch_span_a01():
+    from pathlib import Path
+    gs = Path("PS2Recomp/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp")
+    if not gs.exists():
+        return
+    s = gs.read_text(encoding="utf-8")
+    target = (
+        "                blendR[i + k] = static_cast<uint8_t>(rr[k]);\n"
+        "                blendG[i + k] = static_cast<uint8_t>(gg[k]);\n"
+        "                blendB[i + k] = static_cast<uint8_t>(bbv[k]);"
+    )
+    rep = (
+        "                uint8_t hm_r = static_cast<uint8_t>(rr[k]);\n"
+        "                uint8_t hm_g = static_cast<uint8_t>(gg[k]);\n"
+        "                uint8_t hm_b = static_cast<uint8_t>(bbv[k]);\n"
+        "                if (pipe.asel == 1 && pipe.bsel == 0 && pipe.csel == 0 && pipe.dsel == 0 &&\n"
+        "                    span.a[i + k] >= 128 && (frameRaw[i + k] & 0x00FFFFFFu) == 0u &&\n"
+        "                    (span.r[i + k] | span.g[i + k] | span.b[i + k]) != 0u &&\n"
+        "                    (hm_r | hm_g | hm_b) == 0u) {\n"
+        "                    static uint64_t s_hm_sp = 0;\n"
+        "                    ++s_hm_sp;\n"
+        "                    if (s_hm_sp <= 5 || (s_hm_sp % 500000) == 0) {\n"
+        '                        std::cout << "[HM_SPAN_A01] n=" << s_hm_sp\n'
+        '                                  << " src=(" << (int)span.r[i + k] << "," << (int)span.g[i + k] << "," << (int)span.b[i + k] << "," << (int)span.a[i + k] << ")"\n'
+        '                                  << " dst=0" << std::endl;\n'
+        "                    }\n"
+        "                    hm_r = span.r[i + k];\n"
+        "                    hm_g = span.g[i + k];\n"
+        "                    hm_b = span.b[i + k];\n"
+        "                }\n"
+        "                blendR[i + k] = hm_r;\n"
+        "                blendG[i + k] = hm_g;\n"
+        "                blendB[i + k] = hm_b;"
+    )
+    if target in s and "HM_SPAN_A01" not in s:
+        gs.write_text(s.replace(target, rep, 1), encoding="utf-8")
+        print("[patch_logs] patched HM_SPAN_A01 in WriteSpanFor NEON path")
+    else:
+        print("[patch_logs] WARN: WriteSpanFor NEON target not found")
+
+patch_span_a01()
