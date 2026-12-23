@@ -258,3 +258,48 @@ def patch_reject_v1():
     print("[patch_logs] patched HM_REJECT_V1")
 
 patch_reject_v1()
+
+
+# HM_REJECT_DETAIL: cetak sampel penyebab z-reject & alpha-reject di state=22
+def patch_hm_reject_detail():
+    from pathlib import Path
+    gs = Path("PS2Recomp/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp")
+    if not gs.exists():
+        print("[patch_logs] WARN: gs_cpu_backend.cpp tidak ditemukan")
+        return
+    t = gs.read_text(encoding="utf-8")
+    if "HM_REJECT_DETAIL" in t:
+        return
+    marker = "        if (!zpass)"
+    if marker in t:
+        inject = """        if (!zpass)
+        {
+            static std::atomic<uint32_t> s_hm_zd_n{0};
+            const uint32_t zn = s_hm_zd_n.fetch_add(1u, std::memory_order_relaxed);
+            if (zn < 8u || zn == 100000u || zn == 500000u || zn == 1000000u)
+            {
+                std::fprintf(stderr, "[HM_Z_REJ] n=%u fbp=%u zbp=%u zpsm=%u ztst=%u z=%u depthRaw=%u a=%u test=0x%llx\\n",
+                             zn, fbp, zbp, zpsm, ztestMethod, static_cast<uint32_t>(z), depthRaw[i],
+                             static_cast<uint32_t>(a), static_cast<unsigned long long>(ctx.test));
+            }
+        }
+        if (!zpass)"""
+        t = t.replace(marker, inject, 1)
+    amarker = "        if (mask[i] == 0u)"
+    if amarker in t:
+        ainject = """        if (mask[i] == 0u && rowInScissor && x >= ctx.scissor.x0 && x <= ctx.scissor.x1)
+        {
+            static std::atomic<uint32_t> s_hm_ad_n{0};
+            const uint32_t an = s_hm_ad_n.fetch_add(1u, std::memory_order_relaxed);
+            if (an < 6u || an == 500000u || an == 2000000u || an == 5000000u)
+            {
+                std::fprintf(stderr, "[HM_A_REJ] n=%u fbp=%u a=%u test=0x%llx\\n",
+                             an, fbp, static_cast<uint32_t>(span.a[i]), static_cast<unsigned long long>(ctx.test));
+            }
+        }
+        if (mask[i] == 0u)"""
+        t = t.replace(amarker, ainject, 1)
+    gs.write_text(t, encoding="utf-8")
+    print("[patch_logs] patched HM_REJECT_DETAIL")
+
+patch_hm_reject_detail()
