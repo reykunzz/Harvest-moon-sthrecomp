@@ -63,6 +63,7 @@ jobs:
           fi
 
           python3 scripts/patch_main.py
+          python3 scripts/patch_logs.py
 
       - name: Speed up ps2EntryRunner compile
         run: |

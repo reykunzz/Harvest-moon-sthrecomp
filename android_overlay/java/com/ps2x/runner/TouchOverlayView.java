@@ -136,19 +136,19 @@ public class TouchOverlayView extends View {
     private void initButtons() {
         // Right action cluster — generous proportions matching mockup
         buttons.add(new BtnDef("action", "hand_chat", 0.885f, 0.775f, 0.118f, false, false, BIT_CROSS));
-        buttons.add(new BtnDef("tool", "hoe_can", 0.782f, 0.715f, 0.090f, false, false, BIT_SQUARE));
+        buttons.add(new BtnDef("tool", "hoe_can", 0.752f, 0.695f, 0.090f, false, false, BIT_SQUARE));
         buttons.add(new BtnDef("cam", "camera_eye", 0.855f, 0.560f, 0.068f, false, false, BIT_TRIANGLE));
         buttons.add(new BtnDef("cancel", "back_arrow", 0.942f, 0.595f, 0.064f, false, false, BIT_CIRCLE));
 
         // Left & right frosted pill shortcuts
-        buttons.add(new BtnDef("dog", "dog_whistle", 0.072f, 0.455f, 0.056f, true, false, BIT_L1));
-        buttons.add(new BtnDef("horse", "horseshoe", 0.168f, 0.455f, 0.056f, true, false, BIT_L2));
-        buttons.add(new BtnDef("item_swap", "basket", 0.835f, 0.410f, 0.056f, true, false, BIT_R1));
-        buttons.add(new BtnDef("tool_swap", "hammer_swap", 0.930f, 0.410f, 0.056f, true, false, BIT_R2));
+        buttons.add(new BtnDef("dog", "dog_whistle", 0.068f, 0.455f, 0.056f, true, false, BIT_L1));
+        buttons.add(new BtnDef("horse", "horseshoe", 0.188f, 0.455f, 0.056f, true, false, BIT_L2));
+        buttons.add(new BtnDef("item_swap", "basket", 0.812f, 0.410f, 0.056f, true, false, BIT_R1));
+        buttons.add(new BtnDef("tool_swap", "hammer_swap", 0.932f, 0.410f, 0.056f, true, false, BIT_R2));
 
         // Top-right frosted utility pills (SELECT = Map, START = Backpack)
-        buttons.add(new BtnDef("map", "map_icon", 0.675f, 0.068f, 0.044f, true, true, BIT_SELECT));
-        buttons.add(new BtnDef("bag", "bag_icon", 0.758f, 0.068f, 0.044f, true, true, BIT_START));
+        buttons.add(new BtnDef("map", "map_icon", 0.665f, 0.068f, 0.044f, true, true, BIT_SELECT));
+        buttons.add(new BtnDef("bag", "bag_icon", 0.768f, 0.068f, 0.044f, true, true, BIT_START));
 
         // Classic D-Pad buttons (used when Analog Virtual toggle is OFF)
         buttons.add(new BtnDef("dpad_up", "arrow_up", 0.13f, 0.60f, 0.055f, false, false, BIT_UP));

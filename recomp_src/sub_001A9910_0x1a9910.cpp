@@ -1344,6 +1344,20 @@ label_1a9b80:
     }
     ctx->pc = 0x1A9B84u;
 label_1a9b84:
+    {
+        static uint32_t s_ret_n = 0;
+        static uint32_t s_ret_key = 0xFFFFFFFFu;
+        uint32_t v0_ret = GPR_U32(ctx, 2);
+        uint32_t btn_ret = READ32(0x26f520u + 0x18u);
+        uint32_t rkey = (v0_ret << 24) ^ (btn_ret << 4);
+        if (rkey != s_ret_key || (s_ret_n % 60u) == 0u) {
+            s_ret_key = rkey;
+            fprintf(stderr, "[HM_S22_RET] n=%u v0=%u btn=0x%x busy=0x%x\n",
+                    s_ret_n, v0_ret, btn_ret, READ32(ADD32(GPR_U32(ctx, 28), 4294936648)));
+            fflush(stderr);
+        }
+        s_ret_n++;
+    }
     // 0x1a9b84: 0x1440010f  bnez        $v0, . + 4 + (0x10F << 2)
 label_1a9b88:
     if (ctx->pc == 0x1A9B88u) {
