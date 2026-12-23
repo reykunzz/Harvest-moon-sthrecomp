@@ -1,7 +1,11 @@
 package com.ps2x.runner;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import java.util.HashMap;
+import java.util.Map;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -68,6 +72,34 @@ public class TouchOverlayView extends View {
 
     private final GameSettings settings;
     private final List<BtnDef> buttons = new ArrayList<>();
+    private final Map<String, Bitmap> iconBitmaps = new HashMap<>();
+    private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private boolean iconsLoaded = false;
+
+    private void ensureIconsLoaded() {
+        if (iconsLoaded) return;
+        iconsLoaded = true;
+        String pkg = getContext().getPackageName();
+        String[][] mapping = new String[][] {
+            {"hand_chat", "btn_ic_talk"},
+            {"hoe_can", "btn_ic_tools"},
+            {"camera_eye", "btn_ic_camera_eye"},
+            {"back_arrow", "btn_ic_back"},
+            {"dog_whistle", "btn_ic_dog_whistle"},
+            {"horseshoe", "btn_ic_horse_whistle"},
+            {"basket", "btn_ic_basket"},
+            {"hammer_swap", "btn_ic_toolbox_swap"},
+            {"map_icon", "btn_ic_map"},
+            {"bag_icon", "btn_ic_bag"}
+        };
+        for (String[] pair : mapping) {
+            int resId = getResources().getIdentifier(pair[1], "drawable", pkg);
+            if (resId != 0) {
+                Bitmap bmp = BitmapFactory.decodeResource(getResources(), resId);
+                if (bmp != null) iconBitmaps.put(pair[0], bmp);
+            }
+        }
+    }
     private final SparseArray<BtnDef> activePointers = new SparseArray<>();
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -185,6 +217,7 @@ public class TouchOverlayView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        ensureIconsLoaded();
         layoutButtons(getWidth(), getHeight());
 
         boolean useAnalog = settings.isAnalogStickEnabled();
@@ -294,18 +327,18 @@ public class TouchOverlayView extends View {
 
         // Frosted glass gradient fill
         int topCol = b.pressed
-                ? Color.argb(Math.round(188 * opacity), 162, 212, 118)
-                : Color.argb(Math.round(135 * opacity), 248, 250, 242);
+                ? Color.argb(Math.round(198 * opacity), 174, 216, 128)
+                : Color.argb(Math.round(145 * opacity), 248, 246, 232);
         int botCol = b.pressed
-                ? Color.argb(Math.round(165 * opacity), 106, 158, 72)
-                : Color.argb(Math.round(105 * opacity), 178, 188, 168);
+                ? Color.argb(Math.round(175 * opacity), 118, 162, 78)
+                : Color.argb(Math.round(118 * opacity), 168, 178, 152);
 
         fillPaint.setShader(new LinearGradient(b.cx, b.cy - hh, b.cx, b.cy + hh,
                 topCol, botCol, Shader.TileMode.CLAMP));
-        strokePaint.setStrokeWidth(Math.max(1.8f, hh * (b.pressed ? 0.055f : 0.036f)));
+        strokePaint.setStrokeWidth(Math.max(2.0f, hh * (b.pressed ? 0.058f : 0.042f)));
         strokePaint.setColor(editMode
                 ? Color.argb(245, 255, 220, 115)
-                : Color.argb(Math.round((b.pressed ? 250 : 220) * opacity), 255, 255, 248));
+                : Color.argb(Math.round((b.pressed ? 255 : 225) * opacity), 248, 232, 186));
 
         innerRimPaint.setStrokeWidth(Math.max(1f, hh * 0.018f));
         innerRimPaint.setColor(Color.argb(Math.round(78 * opacity), 255, 255, 255));
@@ -333,7 +366,15 @@ public class TouchOverlayView extends View {
         int fg = Color.argb(Math.round(248 * opacity), 255, 252, 242);
         iconPaint.setShadowLayer(3f, 0f, 1.2f, Color.argb(80, 20, 28, 16));
         iconFillPaint.setShadowLayer(3f, 0f, 1.2f, Color.argb(80, 20, 28, 16));
-        drawIcon(c, b.iconType, b.cx, b.cy, b.isPill ? hh * 0.62f : b.rPx * 0.54f, fg);
+        Bitmap iconBmp = iconBitmaps.get(b.iconType);
+        if (iconBmp != null) {
+            float iconHalf = b.isPill ? hh * 0.80f : b.rPx * 0.72f;
+            bmpPaint.setAlpha(Math.round(255 * Math.min(1f, opacity + 0.12f)));
+            tmpRect.set(b.cx - iconHalf, b.cy - iconHalf, b.cx + iconHalf, b.cy + iconHalf);
+            c.drawBitmap(iconBmp, null, tmpRect, bmpPaint);
+        } else {
+            drawIcon(c, b.iconType, b.cx, b.cy, b.isPill ? hh * 0.62f : b.rPx * 0.54f, fg);
+        }
         iconPaint.clearShadowLayer();
         iconFillPaint.clearShadowLayer();
 

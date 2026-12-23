@@ -303,3 +303,42 @@ def patch_hm_reject_detail():
     print("[patch_logs] patched HM_REJECT_DETAIL")
 
 patch_hm_reject_detail()
+
+
+# HM_Z_FIX_TEST: lacak penulis z=1334787 & uji bypass khusus depthRaw==1334787u
+def patch_hm_z_fix_test():
+    from pathlib import Path
+    gs = Path("PS2Recomp/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp")
+    if not gs.exists():
+        print("[patch_logs] WARN: gs_cpu_backend.cpp tidak ditemukan")
+        return
+    t = gs.read_text(encoding="utf-8")
+    if "HM_Z_FIX_TEST" in t:
+        return
+    # 1) Override hanya saat depthRaw terkunci di 1334787u
+    z_chk = "        if (!zpass)\n            continue;"
+    z_rep = """        if (!zpass && zbp == 4480u && depthRaw[i] == 1334787u)
+            zpass = true;
+        if (!zpass)
+            continue;"""
+    if z_chk in t:
+        t = t.replace(z_chk, z_rep, 1)
+    # 2) Cetak siapa yang menulis z == 1334787u ke zbp=4480
+    z_wr = "            writeTarget(zpsm, depthPixel, static_cast<uint32_t>(z));"
+    z_wr_rep = """            if (static_cast<uint32_t>(z) == 1334787u)
+            {
+                static std::atomic<uint32_t> s_hm_zw_n{0};
+                const uint32_t zw = s_hm_zw_n.fetch_add(1u, std::memory_order_relaxed);
+                if (zw < 8u)
+                    std::fprintf(stderr, "[HM_Z_WR] n=%u fbp=%u zbp=%u zpsm=%u prim=%u tme=%u abe=%u z=%u test=0x%llx\\n",
+                                 zw, fbp, zbp, zpsm, static_cast<uint32_t>(state.prim.type),
+                                 state.prim.tme ? 1u : 0u, state.prim.abe ? 1u : 0u,
+                                 static_cast<uint32_t>(z), static_cast<unsigned long long>(ctx.test));
+            }
+            writeTarget(zpsm, depthPixel, static_cast<uint32_t>(z));"""
+    if z_wr in t:
+        t = t.replace(z_wr, z_wr_rep, 1)
+    gs.write_text(t, encoding="utf-8")
+    print("[patch_logs] patched HM_Z_FIX_TEST + HM_Z_WR")
+
+patch_hm_z_fix_test()
