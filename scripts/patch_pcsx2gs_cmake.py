@@ -9,6 +9,16 @@ s = s.replace('    "${CMAKE_CURRENT_SOURCE_DIR}/../../src"\n', '')
 s = s.replace('    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/ps2xRuntime/include"\n', '')
 
 # Potong bagian akhir mulai "# 7. Final pcsx2gs SHARED library"
+
+# Tambahkan adrenotools karena kita build pcsx2-gs-android secara standalone
+adreno_anchor = 'set(P "${CMAKE_CURRENT_SOURCE_DIR}/../psx2_android_ref")'
+assert adreno_anchor in s, f"Anchor adrenotools tidak ditemukan: {adreno_anchor}"
+s = s.replace(
+    adreno_anchor,
+    adreno_anchor + '\nadd_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../adrenotools" "${CMAKE_CURRENT_BINARY_DIR}/adrenotools" EXCLUDE_FROM_ALL)',
+    1
+)
+
 marker = "# 7. Final pcsx2gs SHARED library"
 assert marker in s, f"Marker tidak ditemukan: {marker}"
 head = s.split(marker, 1)[0]
