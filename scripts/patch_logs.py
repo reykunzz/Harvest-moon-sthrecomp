@@ -24,3 +24,53 @@ if iop.exists():
         iop.write_text(t, encoding="utf-8")
         print("OK: iop_stdio.cpp log dirate-limit")
 
+
+
+# HM_3D_PIPE_PATCH
+def patch_3d_pipe():
+    from pathlib import Path
+    import re
+
+    rt = Path("PS2Recomp/ps2xRuntime/src/lib/ps2_runtime.cpp")
+    if rt.exists():
+        s = rt.read_text(encoding="utf-8")
+        if "HM_3D_MSCAL" not in s:
+            pat = r"(m_vu1\.execute\(m_memory\.getVU1Code\(\),)"
+            rep = (
+                "static uint32_t s_hm_mscal = 0;\n"
+                "                                     ++s_hm_mscal;\n"
+                "                                     if (s_hm_mscal <= 3 || (s_hm_mscal % 200) == 0) {\n"
+                '                                         std::cout << "[HM_3D_PIPE] MSCAL n=" << s_hm_mscal << " pc=0x" << std::hex << startPC << " top=" << std::dec << top << " itop=" << itop << std::endl;\n'
+                "                                     }\n"
+                r"                                     \1"
+            )
+            ns, cnt = re.subn(pat, rep, s, count=1)
+            if cnt == 1:
+                rt.write_text(ns, encoding="utf-8")
+                print("[patch_logs] patched HM_3D_MSCAL")
+            else:
+                print("[patch_logs] WARN: HM_3D_MSCAL pattern not found")
+
+    vu = Path("PS2Recomp/ps2xRuntime/src/lib/vu/ps2_vu1_core.cpp")
+    if vu.exists():
+        s = vu.read_text(encoding="utf-8")
+        if "HM_3D_XGKICK" not in s:
+            if "#include <iostream>" not in s:
+                s = "#include <iostream>\n" + s
+            target = "m_activeMemory->submitGifPacket(GifPathId::Path1, m_xgkick.packet.data(), m_xgkick.totalBytes);"
+            if target in s:
+                rep = (
+                    "static uint32_t s_hm_xg = 0;\n"
+                    "        ++s_hm_xg;\n"
+                    "        if (s_hm_xg <= 3 || (s_hm_xg % 200) == 0) {\n"
+                    '            std::cout << "[HM_3D_PIPE] XGKICK n=" << s_hm_xg << " bytes=" << m_xgkick.totalBytes << std::endl;\n'
+                    "        }\n"
+                    "        " + target
+                )
+                s = s.replace(target, rep, 1)
+                vu.write_text(s, encoding="utf-8")
+                print("[patch_logs] patched HM_3D_XGKICK")
+            else:
+                print("[patch_logs] WARN: HM_3D_XGKICK target not found")
+
+patch_3d_pipe()
