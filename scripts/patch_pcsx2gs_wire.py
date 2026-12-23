@@ -72,6 +72,8 @@ if rt.exists():
             "        if (hm_pcsx2gs_is_active()) {\n"
             "            const auto &gsr = m_memory.gs();\n"
             "            hm_pcsx2gs_vsync(gsr.pmode, gsr.dispfb1, gsr.display1, gsr.dispfb2, gsr.display2, gsr.csr);\n"
+            "        } else {\n"
+            "            hm_pcsx2gs_try_open(nullptr, 0u, 0u, 1.0f, 0u);\n"
             "        }\n"
             "#endif"
         )
@@ -89,15 +91,45 @@ if ga.exists():
     if "nativeSetShadersDir" not in s:
         s = s.replace(
             "private static native void nativeSetVirtualPad(int bits);",
-            "private static native void nativeSetVirtualPad(int bits);\n    private static native void nativeSetShadersDir(String resDir, String cacheDir);",
+            "private static native void nativeSetVirtualPad(int bits);\n    private static native void nativeSetShadersDir(String resDir, String cacheDir);\n    private static native void nativeSetVkSurface(android.view.Surface surface, int width, int height);",
             1
         )
         s = s.replace(
             "        settings.exportConfigIni(this);\n        applyImmersiveMode();",
-            "        settings.exportConfigIni(this);\n        extractShadersAndNotifyNative();\n        applyImmersiveMode();",
+            "        settings.exportConfigIni(this);\n        extractShadersAndNotifyNative();\n        setupVkSurfaceView();\n        applyImmersiveMode();",
             1
         )
         helper = '''
+    private android.view.SurfaceView vkSurfaceView;
+
+    private void setupVkSurfaceView() {
+        runOnUiThread(() -> {
+            if (vkSurfaceView != null) return;
+            vkSurfaceView = new android.view.SurfaceView(this);
+            vkSurfaceView.setZOrderMediaOverlay(true);
+            vkSurfaceView.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+                @Override
+                public void surfaceCreated(android.view.SurfaceHolder holder) {
+                    android.graphics.Rect f = holder.getSurfaceFrame();
+                    nativeSetVkSurface(holder.getSurface(), f.width(), f.height());
+                }
+
+                @Override
+                public void surfaceChanged(android.view.SurfaceHolder holder, int format, int width, int height) {
+                    nativeSetVkSurface(holder.getSurface(), width, height);
+                }
+
+                @Override
+                public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+                    nativeSetVkSurface(null, 0, 0);
+                }
+            });
+            addContentView(vkSurfaceView, new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        });
+    }
+
     private void extractShadersAndNotifyNative() {
         try {
             java.io.File base = getExternalFilesDir(null);

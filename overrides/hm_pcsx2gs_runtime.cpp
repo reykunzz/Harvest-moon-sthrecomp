@@ -15,6 +15,8 @@
 #endif
 
 #include <dlfcn.h>
+#include <android/native_window.h>
+#include <android/native_window_jni.h>
 #include <jni.h>
 #include <atomic>
 #include <cstdint>
@@ -75,7 +77,31 @@ std::string g_resources_dir;
 std::string g_cache_dir;
 uint64_t g_gif_calls = 0;
 uint64_t g_vsync_calls = 0;
+std::atomic<ANativeWindow*> g_native_window{nullptr};
+std::atomic<uint32_t> g_surface_w{0};
+std::atomic<uint32_t> g_surface_h{0};
+std::atomic<bool> g_open_failed{false};
+std::atomic<bool> g_skip_logged{false};
 } // namespace
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ps2x_runner_GameActivity_nativeSetVkSurface(JNIEnv *env, jclass, jobject surface, jint width, jint height) {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    ANativeWindow *old_win = g_native_window.load(std::memory_order_relaxed);
+    ANativeWindow *new_win = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+    if (old_win && old_win != new_win) {
+        ANativeWindow_release(old_win);
+    }
+    g_native_window.store(new_win, std::memory_order_release);
+    g_surface_w.store(width > 0 ? static_cast<uint32_t>(width) : 0u, std::memory_order_release);
+    g_surface_h.store(height > 0 ? static_cast<uint32_t>(height) : 0u, std::memory_order_release);
+    g_open_failed.store(false, std::memory_order_release);
+    g_skip_logged.store(false, std::memory_order_release);
+    __android_log_print(ANDROID_LOG_INFO, "hm-vk", "VkSurface=%p %dx%d", new_win, width, height);
+    if (g_active.load(std::memory_order_relaxed) && g_api && g_api->update_window && new_win && width > 0 && height > 0) {
+        g_api->update_window(new_win, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+    }
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_ps2x_runner_GameActivity_nativeSetShadersDir(JNIEnv *env, jclass, jstring resPath, jstring cachePath) {
@@ -99,8 +125,16 @@ extern "C" bool hm_pcsx2gs_is_active() {
 extern "C" bool hm_pcsx2gs_try_open(void *nativeWindow, uint32_t width, uint32_t height, float scale, uint32_t stretch) {
     std::lock_guard<std::mutex> lk(g_mtx);
     if (g_active.load(std::memory_order_relaxed)) return true;
+    if (g_open_failed.load(std::memory_order_relaxed)) return false;
+    if (!nativeWindow) {
+        nativeWindow = g_native_window.load(std::memory_order_acquire);
+    }
+    if (width == 0) width = g_surface_w.load(std::memory_order_acquire);
+    if (height == 0) height = g_surface_h.load(std::memory_order_acquire);
     if (!nativeWindow || width == 0 || height == 0) {
-        __android_log_print(ANDROID_LOG_WARN, "hm-vk", "Skip open: win=%p %ux%u", nativeWindow, width, height);
+        if (!g_skip_logged.exchange(true)) {
+            __android_log_print(ANDROID_LOG_WARN, "hm-vk", "Waiting for VkSurface: win=%p %ux%u", nativeWindow, width, height);
+        }
         return false;
     }
 
@@ -150,6 +184,7 @@ extern "C" bool hm_pcsx2gs_try_open(void *nativeWindow, uint32_t width, uint32_t
         return true;
     }
 
+    g_open_failed.store(true, std::memory_order_release);
     __android_log_print(ANDROID_LOG_ERROR, "hm-vk", "libpcsx2gs.so open() returned 0 -> fallback CPU GS");
     return false;
 }
