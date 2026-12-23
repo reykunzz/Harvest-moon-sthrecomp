@@ -32,7 +32,7 @@ def patch_gs_prim_sample():
     if gs.exists():
         s = gs.read_text(encoding="utf-8")
         old = "if (primitiveIndex < 64u)"
-        new = "if (primitiveIndex < 10u || (primitiveIndex % 2000u) == 0u)"
+        new = "if (primitiveIndex < 5u || (primitiveIndex % 20000u) == 0u)"
         if old in s:
             gs.write_text(s.replace(old, new, 1), encoding="utf-8")
             print("[patch_logs] patched HM_GS_PRIM_SAMPLE")
@@ -106,45 +106,81 @@ def patch_batch_v1():
 patch_batch_v1()
 
 
-# HM_SPAN_A01_PATCH
-def patch_span_a01():
+# HM_XRAY_V1
+def patch_xray_v1():
     from pathlib import Path
     gs = Path("PS2Recomp/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp")
     if not gs.exists():
         return
     s = gs.read_text(encoding="utf-8")
-    target = (
-        "                blendR[i + k] = static_cast<uint8_t>(rr[k]);\n"
-        "                blendG[i + k] = static_cast<uint8_t>(gg[k]);\n"
-        "                blendB[i + k] = static_cast<uint8_t>(bbv[k]);"
-    )
-    rep = (
-        "                uint8_t hm_r = static_cast<uint8_t>(rr[k]);\n"
-        "                uint8_t hm_g = static_cast<uint8_t>(gg[k]);\n"
-        "                uint8_t hm_b = static_cast<uint8_t>(bbv[k]);\n"
-        "                if (pipe.asel == 1 && pipe.bsel == 0 && pipe.csel == 0 && pipe.dsel == 0 &&\n"
-        "                    span.a[i + k] >= 128 && (frameRaw[i + k] & 0x00FFFFFFu) == 0u &&\n"
-        "                    (span.r[i + k] | span.g[i + k] | span.b[i + k]) != 0u &&\n"
-        "                    (hm_r | hm_g | hm_b) == 0u) {\n"
-        "                    static uint64_t s_hm_sp = 0;\n"
-        "                    ++s_hm_sp;\n"
-        "                    if (s_hm_sp <= 5 || (s_hm_sp % 500000) == 0) {\n"
-        '                        std::cout << "[HM_SPAN_A01] n=" << s_hm_sp\n'
-        '                                  << " src=(" << (int)span.r[i + k] << "," << (int)span.g[i + k] << "," << (int)span.b[i + k] << "," << (int)span.a[i + k] << ")"\n'
-        '                                  << " dst=0" << std::endl;\n'
-        "                    }\n"
-        "                    hm_r = span.r[i + k];\n"
-        "                    hm_g = span.g[i + k];\n"
-        "                    hm_b = span.b[i + k];\n"
-        "                }\n"
-        "                blendR[i + k] = hm_r;\n"
-        "                blendG[i + k] = hm_g;\n"
-        "                blendB[i + k] = hm_b;"
-    )
-    if target in s and "HM_SPAN_A01" not in s:
-        gs.write_text(s.replace(target, rep, 1), encoding="utf-8")
-        print("[patch_logs] patched HM_SPAN_A01 in WriteSpanFor NEON path")
-    else:
-        print("[patch_logs] WARN: WriteSpanFor NEON target not found")
 
-patch_span_a01()
+    # 1. [HM_SPAN_OUT] tepat sebelum return written; di WriteSpanFor
+    t1 = "        ++written;\n    }\n    return written;\n}"
+    r1 = (
+        "        ++written;\n"
+        "    }\n"
+        "    if (written > 0u) {\n"
+        "        static uint64_t s_hm_so = 0;\n"
+        "        ++s_hm_so;\n"
+        "        if (s_hm_so <= 3 || (s_hm_so % 50000) == 0) {\n"
+        '            std::cout << "[HM_SPAN_OUT] n=" << s_hm_so << " w=" << written\n'
+        '                      << " fbp=" << ctx.frame.fbp\n'
+        '                      << " src=(" << (int)span.r[0] << "," << (int)span.g[0] << "," << (int)span.b[0] << "," << (int)span.a[0] << ")"\n'
+        '                      << " blend=(" << (int)blendR[0] << "," << (int)blendG[0] << "," << (int)blendB[0] << ")"\n'
+        '                      << " abe=" << (int)state.prim.abe << " alpha=0x" << std::hex << ctx.alpha << std::dec << std::endl;\n'
+        "        }\n"
+        "    }\n"
+        "    return written;\n}"
+    )
+    if t1 in s and "HM_SPAN_OUT" not in s:
+        s = s.replace(t1, r1, 1)
+        print("[patch_logs] patched HM_SPAN_OUT")
+    else:
+        print("[patch_logs] WARN: HM_SPAN_OUT target not found")
+
+    # 2. [HM_FB_DUMP] di PresentFromLocalMemory
+    t2 = "    result.displayFbp = displayFrame.fbp;\n    result.sourceFbp = selected.fbp;\n    return result;"
+    r2 = (
+        "    {\n"
+        "        static uint32_t s_hm_fd = 0;\n"
+        "        ++s_hm_fd;\n"
+        "        if (s_hm_fd <= 3 || (s_hm_fd % 30) == 0) {\n"
+        "            uint32_t nb0 = 0, mx0 = 0;\n"
+        "            for (uint32_t yy = 0; yy < result.height; yy += 4) {\n"
+        "                const uint8_t *row = result.pixels.data() + yy * kHostFrameWidth * 4u;\n"
+        "                for (uint32_t xx = 0; xx < result.width; xx += 4) {\n"
+        "                    uint8_t m = std::max({row[xx*4], row[xx*4+1], row[xx*4+2]});\n"
+        "                    if (m > 0) ++nb0;\n"
+        "                    if (m > mx0) mx0 = m;\n"
+        "                }\n"
+        "            }\n"
+        "            GSFrameReg f70 = {70u, displayFrame.fbw ? displayFrame.fbw : 10u, displayFrame.psm, 0u};\n"
+        "            std::vector<uint8_t> p70;\n"
+        "            uint32_t nb70 = 0, mx70 = 0;\n"
+        "            if (CopyFrameToHostRgba(f70, result.width, result.height, p70, false, true, true, 0u, 0u)) {\n"
+        "                for (uint32_t yy = 0; yy < result.height; yy += 4) {\n"
+        "                    const uint8_t *row = p70.data() + yy * kHostFrameWidth * 4u;\n"
+        "                    for (uint32_t xx = 0; xx < result.width; xx += 4) {\n"
+        "                        uint8_t m = std::max({row[xx*4], row[xx*4+1], row[xx*4+2]});\n"
+        "                        if (m > 0) ++nb70;\n"
+        "                        if (m > mx70) mx70 = m;\n"
+        "                    }\n"
+        "                }\n"
+        "            }\n"
+        '            std::cout << "[HM_FB_DUMP] f=" << s_hm_fd << " dispFbp=" << displayFrame.fbp\n'
+        '                      << " w=" << result.width << " h=" << result.height\n'
+        '                      << " disp_nb=" << nb0 << " disp_max=" << mx0\n'
+        '                      << " f70_nb=" << nb70 << " f70_max=" << mx70 << std::endl;\n'
+        "        }\n"
+        "    }\n"
+        + t2
+    )
+    if t2 in s and "HM_FB_DUMP" not in s:
+        s = s.replace(t2, r2, 1)
+        print("[patch_logs] patched HM_FB_DUMP")
+    else:
+        print("[patch_logs] WARN: HM_FB_DUMP target not found")
+
+    gs.write_text(s, encoding="utf-8")
+
+patch_xray_v1()
