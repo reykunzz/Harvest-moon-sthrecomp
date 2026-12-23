@@ -315,6 +315,9 @@ def patch_hm_z_fix_test():
     t = gs.read_text(encoding="utf-8")
     if "HM_Z_FIX_TEST" in t:
         return
+    # 1) Override hanya saat depthRaw terkunci di 1334787u (0x145e03 dari quad fade/clear)
+    #    Harus berjalan setelah patch_reject_v1 & patch_hm_reject_detail sehingga kita
+    #    mencocokkan kedua varian statement `if (!zpass)`.
     bypass_code = (
         "        // HM_Z_FIX_TEST\n"
         "        if (!zpass && zbp == 4480u && depthRaw[i] == 1334787u)\n"
@@ -341,6 +344,7 @@ def patch_hm_z_fix_test():
     if not z_patched:
         print("[patch_logs] ERROR: HM_Z_FIX_TEST bypass target NOT found!")
 
+    # 2) Cetak siapa yang menulis z == 1334787u ke zbp=4480
     z_wr = "            writeTarget(zpsm, depthPixel, static_cast<uint32_t>(z));"
     z_wr_rep = """            if (static_cast<uint32_t>(z) == 1334787u)
             {
