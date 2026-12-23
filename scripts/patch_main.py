@@ -1,6 +1,5 @@
 from pathlib import Path
 
-# --- A. Patch main.cpp (logcat mirror 2MB + IoPaths.cdImage) ---
 mp = Path("PS2Recomp/ps2xRuntime/src/main.cpp")
 ms = mp.read_text()
 
@@ -8,18 +7,20 @@ old_log = '__android_log_write(ANDROID_LOG_INFO, "ps2x", line);'
 new_log = (
     old_log + '\n'
     '                                             static long s_hm_log_bytes = 0;\n'
-    '                                             if (s_hm_log_bytes < 2 * 1024 * 1024) {\n'
-    '                                                 if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {\n'
-    '                                                     std::fputs(line, lf);\n'
-    '                                                     std::fputc(\'\\n\', lf);\n'
-    '                                                     std::fclose(lf);\n'
+    '                                             static FILE *s_hm_log_fp = nullptr;\n'
+    '                                             if (s_hm_log_bytes < 512 * 1024) {\n'
+    '                                                 if (!s_hm_log_fp) s_hm_log_fp = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a");\n'
+    '                                                 if (s_hm_log_fp) {\n'
+    '                                                     std::fputs(line, s_hm_log_fp);\n'
+    '                                                     std::fputc(\'\\n\', s_hm_log_fp);\n'
     '                                                     s_hm_log_bytes += static_cast<long>(std::strlen(line) + 1);\n'
+    '                                                     if (s_hm_log_bytes >= 512 * 1024) { std::fclose(s_hm_log_fp); s_hm_log_fp = nullptr; }\n'
     '                                                 }\n'
     '                                             }'
 )
 if old_log in ms and "s_hm_log_bytes" not in ms:
     ms = ms.replace(old_log, new_log, 1)
-    print("OK: main.cpp logcat mirror patched")
+    print("OK: main.cpp logcat mirror patched (buffered 512KB)")
 
 old_run = '        runtime.run();'
 new_run = (
@@ -45,9 +46,11 @@ if old_run in ms and "ioPaths.cdImage" not in ms:
 
 mp.write_text(ms)
 
-# --- B. Patch ps2_runtime.cpp (Fullscreen stretch — hilangkan gepeng 640x224) ---
 rp = Path("PS2Recomp/ps2xRuntime/src/lib/ps2_runtime.cpp")
 rs = rp.read_text()
+if "g_hm_aspect_16_9" not in rs:
+    rs = "\n#ifdef __ANDROID__\n#include <atomic>\nextern std::atomic<bool> g_hm_aspect_16_9;\n#endif\n" + rs
+
 old_dst = (
     "        const Rectangle dstRect{\n"
     "            (screenWidth - dstWidth) * 0.5f,\n"
@@ -55,13 +58,32 @@ old_dst = (
     "            dstWidth,\n"
     "            dstHeight};"
 )
-new_dst = "        const Rectangle dstRect{0.0f, 0.0f, screenWidth, screenHeight};"
+new_dst = (
+    "#ifdef __ANDROID__\n"
+    "        const bool hmWide = g_hm_aspect_16_9.load(std::memory_order_relaxed);\n"
+    "        Rectangle dstRect{0.0f, 0.0f, screenWidth, screenHeight};\n"
+    "        if (!hmWide) {\n"
+    "            const float targetW = screenHeight * (4.0f / 3.0f);\n"
+    "            if (targetW < screenWidth) {\n"
+    "                dstRect = {(screenWidth - targetW) * 0.5f, 0.0f, targetW, screenHeight};\n"
+    "            } else {\n"
+    "                const float targetH = screenWidth * (3.0f / 4.0f);\n"
+    "                dstRect = {0.0f, (screenHeight - targetH) * 0.5f, screenWidth, targetH};\n"
+    "            }\n"
+    "        }\n"
+    "#else\n"
+    "        const Rectangle dstRect{\n"
+    "            (screenWidth - dstWidth) * 0.5f,\n"
+    "            (screenHeight - dstHeight) * 0.5f,\n"
+    "            dstWidth,\n"
+    "            dstHeight};\n"
+    "#endif"
+)
 if old_dst in rs:
     rs = rs.replace(old_dst, new_dst, 1)
     rp.write_text(rs)
-    print("OK: ps2_runtime.cpp fullscreen patched")
+    print("OK: ps2_runtime.cpp aspect_mode (4:3/16:9) patched")
 
-# --- C. Patch ps2_pad.cpp (baca bitmask virtual PS2 gamepad dari TouchOverlayView) ---
 pp = Path("PS2Recomp/ps2xRuntime/src/lib/ps2_pad.cpp")
 ps = pp.read_text()
 if "g_hm_virtual_pad_bits" not in ps:

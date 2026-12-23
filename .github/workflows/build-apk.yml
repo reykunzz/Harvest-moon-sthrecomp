@@ -85,7 +85,15 @@ jobs:
 
           # --- Harvest Moon STH Android CI build speedup ---
           if(TARGET ps2EntryRunner)
-              target_compile_options(ps2EntryRunner PRIVATE -O1 -g0)
+              target_compile_options(ps2EntryRunner PRIVATE -O2 -g0 -DNDEBUG -march=armv8-a+simd)
+
+              set(_HM_GS_CPU "${CMAKE_CURRENT_SOURCE_DIR}/src/lib/gs/gs_cpu_backend.cpp")
+              if(EXISTS "${_HM_GS_CPU}")
+                  set_source_files_properties("${_HM_GS_CPU}" PROPERTIES
+                      SKIP_UNITY_BUILD_INCLUSION TRUE
+                      COMPILE_OPTIONS "-O3;-g0;-DNDEBUG;-march=armv8-a+simd"
+                  )
+              endif()
 
               set(_HM_REG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/runner/register_functions.cpp")
               if(EXISTS "${_HM_REG_FILE}")
