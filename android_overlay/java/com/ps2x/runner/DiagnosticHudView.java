@@ -1,8 +1,6 @@
 package com.ps2x.runner;
 
 import android.app.ActivityManager;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,21 +10,18 @@ import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.Locale;
 
 /**
- * Modern frosted dark-olive glass HUD pill matching the approved mockup,
- * with crisp green leaf emblem and warm cream SALIN button.
+ * Clean minimal frosted dark-olive in-game HUD pill (no SALIN button clutter).
+ * Log copying lives in the Launcher footer bar and inside the Gear settings menu.
  */
 public class DiagnosticHudView extends LinearLayout {
 
@@ -34,7 +29,6 @@ public class DiagnosticHudView extends LinearLayout {
     private final TextView line1Text;
     private final TextView line2Text;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private String lastReport = "";
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -52,16 +46,16 @@ public class DiagnosticHudView extends LinearLayout {
 
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#B8364532"), Color.parseColor("#B8253021")});
+                new int[]{Color.parseColor("#B0364532"), Color.parseColor("#B0253021")});
         bg.setCornerRadius(dp(22));
-        bg.setStroke(dp(1), Color.parseColor("#88E8F0DC"));
+        bg.setStroke(dp(1), Color.parseColor("#80E8F0DC"));
         setBackground(bg);
         setElevation(dp(4));
-        setPadding(dp(12), dp(6), dp(7), dp(6));
+        setPadding(dp(12), dp(6), dp(14), dp(6));
 
         View leaf = new LeafIconView(context);
-        LinearLayout.LayoutParams leafLp = new LinearLayout.LayoutParams(dp(22), dp(22));
-        leafLp.rightMargin = dp(9);
+        LinearLayout.LayoutParams leafLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        leafLp.rightMargin = dp(8);
         addView(leaf, leafLp);
 
         LinearLayout textCol = new LinearLayout(context);
@@ -69,35 +63,17 @@ public class DiagnosticHudView extends LinearLayout {
 
         line1Text = new TextView(context);
         line1Text.setTextColor(Color.parseColor("#FAFDF5"));
-        line1Text.setTextSize(11.5f);
+        line1Text.setTextSize(11f);
         line1Text.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         textCol.addView(line1Text);
 
         line2Text = new TextView(context);
         line2Text.setTextColor(Color.parseColor("#D8E4CB"));
-        line2Text.setTextSize(10f);
+        line2Text.setTextSize(9.5f);
         line2Text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         textCol.addView(line2Text);
 
         addView(textCol);
-
-        Button copyBtn = new Button(context);
-        copyBtn.setText(settings.isIndonesian() ? "SALIN" : "COPY");
-        copyBtn.setAllCaps(false);
-        copyBtn.setTextColor(Color.parseColor("#2A3A22"));
-        copyBtn.setTextSize(10.5f);
-        copyBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        GradientDrawable cbg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#F5FAF2DE"), Color.parseColor("#EEE9DFC4")});
-        cbg.setCornerRadius(dp(15));
-        copyBtn.setBackground(cbg);
-        copyBtn.setPadding(dp(12), 0, dp(12), 0);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(26));
-        lp.leftMargin = dp(12);
-        copyBtn.setLayoutParams(lp);
-        copyBtn.setOnClickListener(v -> copyDiagnostics());
-        addView(copyBtn);
     }
 
     @Override
@@ -128,24 +104,6 @@ public class DiagnosticHudView extends LinearLayout {
         line1Text.setText(String.format(Locale.US, "%s • %s • %s",
                 settings.getPresetLabel(), resLabel, capLabel));
         line2Text.setText(memStr);
-
-        lastReport = "HM:STH (SLUS-20251)\n"
-                + "Dev-recomp: Reykhalifa\n"
-                + "Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + ")\n"
-                + "ABI: " + (Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "unknown") + "\n"
-                + "Preset: " + settings.getPresetLabel() + " | Res: " + resLabel + " | Cap: " + capLabel + "\n"
-                + "Memory: " + memStr + "\n"
-                + "GameReady: " + GameSettings.isGameReady(getContext());
-    }
-
-    private void copyDiagnostics() {
-        ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("HM STH HUD", lastReport));
-            Toast.makeText(getContext(),
-                    settings.isIndonesian() ? "Diagnostik disalin!" : "Diagnostics copied!",
-                    Toast.LENGTH_SHORT).show();
-        }
     }
 
     private int dp(int v) {

@@ -1,16 +1,19 @@
 package com.ps2x.runner;
 
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.NativeActivity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -20,10 +23,12 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * NativeActivity wrapper hosting PS2Recomp's raylib runner plus a floating PopupWindow
- * so the modern frosted HUD, touch controls, Edit pill, and Pause button stay visible on Samsung DeX.
+ * so the frosted HUD, touch controls, Settings gear button, and Pause button stay visible on Samsung DeX.
+ * Layout Edit mode is launched cleanly from inside the Settings gear menu.
  */
 public class GameActivity extends NativeActivity {
 
@@ -41,7 +46,7 @@ public class GameActivity extends NativeActivity {
     private TouchOverlayView touchOverlay;
     private DiagnosticHudView hudView;
     private LinearLayout topRightBar;
-    private TextView editLabel;
+    private TextView doneEditPill;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -96,57 +101,38 @@ public class GameActivity extends NativeActivity {
             overlayRoot.addView(hudView, hudLp);
         }
 
-        // Top-right frosted controls: [✎ Edit]  [⏸]
+        // Top-right frosted circular buttons matching gamepad icon style: [⚙]  [⏸]
         topRightBar = new LinearLayout(this);
         topRightBar.setOrientation(LinearLayout.HORIZONTAL);
         topRightBar.setGravity(Gravity.CENTER_VERTICAL);
 
-        LinearLayout editPill = new LinearLayout(this);
-        editPill.setOrientation(LinearLayout.HORIZONTAL);
-        editPill.setGravity(Gravity.CENTER);
-        GradientDrawable ebg = new GradientDrawable(
+        // Floating "Selesai" pill (ONLY visible while user is dragging buttons in Edit mode)
+        doneEditPill = new TextView(this);
+        doneEditPill.setText("Selesai");
+        doneEditPill.setTextSize(12f);
+        doneEditPill.setTextColor(Color.WHITE);
+        doneEditPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        GradientDrawable doneBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#88F8FAF2"), Color.parseColor("#70B8C2AE")});
-        ebg.setCornerRadius(dp(18));
-        ebg.setStroke(dp(1), Color.parseColor("#D9FFFFFF"));
-        editPill.setBackground(ebg);
-        editPill.setPadding(dp(12), dp(6), dp(14), dp(6));
+                new int[]{Color.parseColor("#E6649950"), Color.parseColor("#E64A7A3A")});
+        doneBg.setCornerRadius(dp(18));
+        doneBg.setStroke(dp(1), Color.parseColor("#D9FFFFFF"));
+        doneEditPill.setBackground(doneBg);
+        doneEditPill.setPadding(dp(14), dp(7), dp(14), dp(7));
+        doneEditPill.setVisibility(View.GONE);
+        doneEditPill.setOnClickListener(v -> setEditMode(false));
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dLp.rightMargin = dp(8);
+        topRightBar.addView(doneEditPill, dLp);
 
-        TopBarIcon pencil = new TopBarIcon(this, "pencil", Color.parseColor("#FFFDF5"));
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(14), dp(14));
-        plp.rightMargin = dp(6);
-        editPill.addView(pencil, plp);
-
-        editLabel = new TextView(this);
-        editLabel.setText("Edit");
-        editLabel.setTextSize(12f);
-        editLabel.setTextColor(Color.parseColor("#FFFDF5"));
-        editLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        editLabel.setShadowLayer(3f, 0f, 1f, Color.parseColor("#661C2418"));
-        editPill.addView(editLabel);
-
-        editPill.setOnClickListener(v -> {
-            boolean next = !touchOverlay.isEditMode();
-            touchOverlay.setEditMode(next);
-            editLabel.setText(next ? "Selesai" : "Edit");
-        });
-        topRightBar.addView(editPill, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+        // Frosted Settings Gear button (replaces Edit pill)
+        FrameLayout gearBtn = makeFrostedCircleBtn("gear", v -> showSettingsMenu());
+        topRightBar.addView(gearBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         // Frosted Pause button (||)
-        FrameLayout pauseBtn = new FrameLayout(this);
-        GradientDrawable pbg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#88F8FAF2"), Color.parseColor("#70B8C2AE")});
-        pbg.setCornerRadius(dp(18));
-        pbg.setStroke(dp(1), Color.parseColor("#D9FFFFFF"));
-        pauseBtn.setBackground(pbg);
-
-        TopBarIcon pauseIcon = new TopBarIcon(this, "pause", Color.parseColor("#FFFDF5"));
-        pauseBtn.addView(pauseIcon, new FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER));
-        pauseBtn.setOnClickListener(v -> showQuickMenu());
-
-        LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        FrameLayout pauseBtn = makeFrostedCircleBtn("pause", v -> showPauseMenu());
+        LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(dp(38), dp(38));
         pblp.leftMargin = dp(8);
         topRightBar.addView(pauseBtn, pblp);
 
@@ -170,7 +156,57 @@ public class GameActivity extends NativeActivity {
         refreshOverlayVisibility();
     }
 
-    private void showQuickMenu() {
+    private FrameLayout makeFrostedCircleBtn(String iconType, View.OnClickListener onClick) {
+        FrameLayout btn = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#88F8FAF2"), Color.parseColor("#6AB2BCA8")});
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setStroke(dp(1), Color.parseColor("#DCFFFFFF"));
+        btn.setBackground(bg);
+
+        TopBarIcon icon = new TopBarIcon(this, iconType, Color.parseColor("#FFFDF5"));
+        btn.addView(icon, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+        btn.setOnClickListener(onClick);
+        return btn;
+    }
+
+    private void setEditMode(boolean enabled) {
+        if (touchOverlay != null) touchOverlay.setEditMode(enabled);
+        if (doneEditPill != null) doneEditPill.setVisibility(enabled ? View.VISIBLE : View.GONE);
+    }
+
+    private void showSettingsMenu() {
+        String editText = (touchOverlay != null && touchOverlay.isEditMode())
+                ? "Selesai Edit Posisi Tombol"
+                : "Edit Posisi Tombol";
+        String[] items = {
+                editText,
+                "Pengaturan Grafis & Kontrol",
+                "Salin Diagnostik HUD",
+                "Kembali ke Launcher"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Pengaturan")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        boolean next = touchOverlay != null && !touchOverlay.isEditMode();
+                        setEditMode(next);
+                        if (next) {
+                            Toast.makeText(this, "Geser tombol, lalu tekan Selesai.", Toast.LENGTH_SHORT).show();
+                        }
+                    } else if (which == 1) {
+                        startActivity(new Intent(this, SettingsActivity.class));
+                    } else if (which == 2) {
+                        copyHudDiagnostics();
+                    } else if (which == 3) {
+                        finish();
+                    }
+                })
+                .show();
+    }
+
+    private void showPauseMenu() {
         String[] items = {"Lanjutkan", "Pengaturan", "Kembali ke Launcher"};
         new AlertDialog.Builder(this)
                 .setTitle("Harvest Moon: STH")
@@ -182,6 +218,31 @@ public class GameActivity extends NativeActivity {
                     }
                 })
                 .show();
+    }
+
+    private void copyHudDiagnostics() {
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        String memStr = "RAM ?";
+        if (am != null) {
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            long usedMb = (mi.totalMem - mi.availMem) / (1024L * 1024L);
+            long totalMb = mi.totalMem / (1024L * 1024L);
+            memStr = usedMb + " / " + totalMb + " MB";
+        }
+        String resLabel = settings.isAutoResolution() ? "Auto" : (settings.getResolutionScale() + "x");
+        String capLabel = settings.getFpsCap() == 0 ? "Uncap" : (settings.getFpsCap() + "fps");
+        String report = "HM:STH (SLUS-20251)\n"
+                + "Dev-recomp: Reykhalifa\n"
+                + "Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + ")\n"
+                + "Preset: " + settings.getPresetLabel() + " | Res: " + resLabel + " | Cap: " + capLabel + "\n"
+                + "Memory: " + memStr + "\n"
+                + "GameReady: " + GameSettings.isGameReady(this);
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("HM STH HUD", report));
+            Toast.makeText(this, "Diagnostik disalin!", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showPopupNow() {
@@ -214,36 +275,44 @@ public class GameActivity extends NativeActivity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    /** Frosted cream-white vector icons matching TouchOverlayView style (Gear + Pause). */
     private static final class TopBarIcon extends View {
         private final String type;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path p = new Path();
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         TopBarIcon(Context c, String type, int color) {
             super(c);
             this.type = type;
-            paint.setColor(color);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShadowLayer(2f, 0f, 1f, Color.argb(90, 20, 28, 16));
+            setLayerType(LAYER_TYPE_SOFTWARE, null);
+            fill.setColor(color);
+            fill.setStyle(Paint.Style.FILL);
+            fill.setShadowLayer(2.5f, 0f, 1f, Color.argb(90, 20, 28, 16));
+            stroke.setColor(color);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setShadowLayer(2.5f, 0f, 1f, Color.argb(90, 20, 28, 16));
         }
 
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
-            if ("pencil".equals(type)) {
-                c.save();
-                c.rotate(45f, w * 0.5f, h * 0.5f);
-                c.drawRoundRect(w * 0.36f, h * 0.08f, w * 0.64f, h * 0.72f, w * 0.06f, w * 0.06f, paint);
-                p.reset();
-                p.moveTo(w * 0.36f, h * 0.74f);
-                p.lineTo(w * 0.64f, h * 0.74f);
-                p.lineTo(w * 0.50f, h * 0.96f);
-                p.close();
-                c.drawPath(p, paint);
-                c.restore();
+            float cx = w * 0.5f, cy = h * 0.5f;
+            if ("gear".equals(type)) {
+                stroke.setStrokeWidth(Math.max(2.2f, w * 0.145f));
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4.0;
+                    float x1 = (float) (cx + Math.cos(a) * w * 0.27f);
+                    float y1 = (float) (cy + Math.sin(a) * h * 0.27f);
+                    float x2 = (float) (cx + Math.cos(a) * w * 0.43f);
+                    float y2 = (float) (cy + Math.sin(a) * h * 0.43f);
+                    c.drawLine(x1, y1, x2, y2, stroke);
+                }
+                stroke.setStrokeWidth(Math.max(2.4f, w * 0.16f));
+                c.drawCircle(cx, cy, w * 0.24f, stroke);
             } else if ("pause".equals(type)) {
-                c.drawRoundRect(w * 0.22f, h * 0.14f, w * 0.42f, h * 0.86f, w * 0.07f, w * 0.07f, paint);
-                c.drawRoundRect(w * 0.58f, h * 0.14f, w * 0.78f, h * 0.86f, w * 0.07f, w * 0.07f, paint);
+                c.drawRoundRect(w * 0.22f, h * 0.16f, w * 0.42f, h * 0.84f, w * 0.08f, w * 0.08f, fill);
+                c.drawRoundRect(w * 0.58f, h * 0.16f, w * 0.78f, h * 0.84f, w * 0.08f, w * 0.08f, fill);
             }
         }
     }
