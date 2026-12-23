@@ -6,7 +6,7 @@ if gf.exists():
     s = gf.read_text(encoding="utf-8")
     if "hm_pcsx2gs_is_active" not in s:
         decl = (
-            "\n#ifdef __ANDROID__\n"
+            "#include <cstdint>\n#ifdef __ANDROID__\n"
             "extern \"C\" bool hm_pcsx2gs_is_active();\n"
             "extern \"C\" void hm_pcsx2gs_gif(const uint8_t *data, uint32_t sizeBytes);\n"
             "extern \"C\" void hm_pcsx2gs_reset();\n"
@@ -49,7 +49,7 @@ if rt.exists():
     s = rt.read_text(encoding="utf-8")
     if "hm_pcsx2gs_try_open" not in s:
         decl = (
-            "\n#ifdef __ANDROID__\n"
+            "#include <cstdint>\n#ifdef __ANDROID__\n"
             "extern \"C\" bool hm_pcsx2gs_try_open(void *nativeWindow, uint32_t width, uint32_t height, float scale, uint32_t stretch);\n"
             "extern \"C\" bool hm_pcsx2gs_is_active();\n"
             "extern \"C\" void hm_pcsx2gs_vsync(uint64_t pmode, uint64_t dispfb1, uint64_t display1, uint64_t dispfb2, uint64_t display2, uint64_t csr);\n"
