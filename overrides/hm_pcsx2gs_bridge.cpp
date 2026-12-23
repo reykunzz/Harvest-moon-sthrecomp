@@ -94,7 +94,7 @@ void HmReset() {
 }
 
 void HmReadFifo(uint8_t *dst, uint32_t qwc) {
-    if (g_open && dst && qwc) GSreadFIFO2(dst, qwc);
+    (void)dst; (void)qwc;
 }
 
 void HmResize(uint32_t width, uint32_t height) {
