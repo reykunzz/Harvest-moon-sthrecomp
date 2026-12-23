@@ -47,3 +47,32 @@ std::string Report() { return {}; }
 } // namespace frame
 
 } // namespace pcsx2gs
+
+namespace pcsx2gs {
+
+bool g_nativeCap = false;
+bool g_nativeLivePair = false;
+bool g_nativeShadowPair = false;
+bool g_nativeBatchOpen = false;
+bool g_nativeTake = false;
+
+std::atomic<bool> g_frame{false};
+std::atomic<bool> g_drawDof{false};
+std::atomic<bool> g_preciseDepth{false};
+std::atomic<bool> g_nativePicture{false};
+std::atomic<bool> g_nativeQuads{false};
+std::atomic<bool> g_nativeNoRt{false};
+std::atomic<bool> g_crunchy{false};
+std::atomic<bool> g_nativeChecks{false};
+
+void NativeFlushed(GSState&, bool) {}
+void NativeDecisionMet(const char*, bool) {}
+void NativeDrawGate(GSState&) {}
+bool NativeTake(GSState&, u32) { return false; }
+
+} // namespace pcsx2gs
+
+extern "C" __attribute__((visibility("default")))
+int32_t pcsx2gs_get_frameskip(void) {
+    return 0;
+}
