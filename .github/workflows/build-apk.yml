@@ -125,7 +125,7 @@ jobs:
           path: |
             pcsx2gs-out/libpcsx2gs.so
             pcsx2gs-out/shaders
-          key: pcsx2gs-arm64-v1-${{ hashFiles('scripts/patch_pcsx2gs_cmake.py', 'overrides/hm_pcsx2gs_bridge.cpp') }}
+          key: pcsx2gs-arm64-v1-${{ hashFiles('scripts/patch_pcsx2gs_cmake.py', 'overrides/hm_pcsx2gs_bridge.cpp', 'overrides/hm_pcsx2gs_stubs.cpp') }}
 
       - name: Build libpcsx2gs.so (Vulkan + GLES)
         if: steps.cache-pcsx2gs.outputs.cache-hit != 'true'
@@ -143,6 +143,7 @@ jobs:
             app/src/main/assets/resources/shaders
 
           cp -f overrides/hm_pcsx2gs_bridge.cpp gh_deps/app/src/main/cpp/thirdparty/pcsx2-gs-android/compat/hm_pcsx2gs_bridge.cpp
+          cp -f overrides/hm_pcsx2gs_stubs.cpp gh_deps/app/src/main/cpp/thirdparty/pcsx2-gs-android/compat/hm_pcsx2gs_stubs.cpp
           python3 scripts/patch_pcsx2gs_cmake.py
 
           "$CMAKE_BIN" -S gh_deps/app/src/main/cpp/thirdparty/pcsx2-gs-android -B build-pcsx2gs \
