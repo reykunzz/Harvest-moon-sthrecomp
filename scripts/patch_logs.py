@@ -49,3 +49,58 @@ def patch_gs_prim_sample():
             print("[patch_logs] patched run:tick dispfb2/pmode")
 
 patch_gs_prim_sample()
+
+
+# HM_BATCH_FIX_V1
+def patch_batch_v1():
+    from pathlib import Path
+
+    gs = Path("PS2Recomp/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp")
+    if gs.exists():
+        s = gs.read_text(encoding="utf-8")
+
+        # (A) Fast-path saat dispfb1 == dispfb2 (hapus copy VRAM & self-blend ganda tiap frame)
+        old_present = "if (valid1 && valid2)\n    {"
+        new_present = (
+            "if (valid1 && valid2 && !(request.dispfb1 == request.dispfb2 && request.display1 == request.display2 && !pmode.slbg))\n"
+            "    {"
+        )
+        if old_present in s:
+            s = s.replace(old_present, new_present, 1)
+            print("[patch_logs] patched PresentFromLocalMemory single-copy fast-path")
+        else:
+            print("[patch_logs] WARN: valid1 && valid2 block not found")
+
+        # (B) Deteksi & catat piksel alpha=0x1 yang ter-clamp ke hitam (Cd=0, As>=128)
+        old_blend = (
+            "r = clampU8(((pickRGB(asel, r, dr) - pickRGB(bsel, r, dr)) * cAlpha >> 7) + pickRGB(dsel, r, dr));\n"
+            "                g = clampU8(((pickRGB(asel, g, dg) - pickRGB(bsel, g, dg)) * cAlpha >> 7) + pickRGB(dsel, g, dg));\n"
+            "                b = clampU8(((pickRGB(asel, b, db) - pickRGB(bsel, b, db)) * cAlpha >> 7) + pickRGB(dsel, b, db));"
+        )
+        new_blend = (
+            "const int hm_rr = ((pickRGB(asel, r, dr) - pickRGB(bsel, r, dr)) * cAlpha >> 7) + pickRGB(dsel, r, dr);\n"
+            "                const int hm_gg = ((pickRGB(asel, g, dg) - pickRGB(bsel, g, dg)) * cAlpha >> 7) + pickRGB(dsel, g, dg);\n"
+            "                const int hm_bb = ((pickRGB(asel, b, db) - pickRGB(bsel, b, db)) * cAlpha >> 7) + pickRGB(dsel, b, db);\n"
+            "                if (asel == 1 && bsel == 0 && csel == 0 && dsel == 0 && cAlpha >= 128 && (srcR | srcG | srcB) != 0 && (hm_rr <= 0 && hm_gg <= 0 && hm_bb <= 0)) {\n"
+            "                    static uint64_t s_hm_a01_kills = 0;\n"
+            "                    ++s_hm_a01_kills;\n"
+            "                    if (s_hm_a01_kills <= 5 || (s_hm_a01_kills % 500000) == 0) {\n"
+            '                        std::cout << "[HM_ALPHA01] killed=" << s_hm_a01_kills\n'
+            '                                  << " src=(" << (int)srcR << "," << (int)srcG << "," << (int)srcB << ")"\n'
+            '                                  << " dst=(" << (int)dr << "," << (int)dg << "," << (int)db << ")"\n'
+            '                                  << " cAlpha=" << cAlpha << " pabe=" << (int)state.pabe << std::endl;\n'
+            "                    }\n"
+            "                }\n"
+            "                r = clampU8(hm_rr);\n"
+            "                g = clampU8(hm_gg);\n"
+            "                b = clampU8(hm_bb);"
+        )
+        if old_blend in s and "HM_ALPHA01" not in s:
+            s = s.replace(old_blend, new_blend, 1)
+            print("[patch_logs] patched HM_ALPHA01 detector")
+        else:
+            print("[patch_logs] WARN: blend block not found or already patched")
+
+        gs.write_text(s, encoding="utf-8")
+
+patch_batch_v1()
