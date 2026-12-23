@@ -6,8 +6,10 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -23,12 +25,14 @@ import android.widget.Toast;
 import java.util.Locale;
 
 /**
- * Modern frosted-olive in-game HUD pill with tiny leaf emblem and one-tap SALIN button.
+ * Modern frosted dark-olive glass HUD pill matching the approved mockup,
+ * with crisp green leaf emblem and warm cream SALIN button.
  */
 public class DiagnosticHudView extends LinearLayout {
 
     private final GameSettings settings;
-    private final TextView infoText;
+    private final TextView line1Text;
+    private final TextView line2Text;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String lastReport = "";
 
@@ -46,38 +50,51 @@ public class DiagnosticHudView extends LinearLayout {
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
 
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#B5243122"));
-        bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), Color.parseColor("#55FFFFFF"));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#B8364532"), Color.parseColor("#B8253021")});
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(dp(1), Color.parseColor("#88E8F0DC"));
         setBackground(bg);
-        setPadding(dp(10), dp(4), dp(6), dp(4));
+        setElevation(dp(4));
+        setPadding(dp(12), dp(6), dp(7), dp(6));
 
         View leaf = new LeafIconView(context);
-        LinearLayout.LayoutParams leafLp = new LinearLayout.LayoutParams(dp(14), dp(14));
-        leafLp.rightMargin = dp(6);
+        LinearLayout.LayoutParams leafLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        leafLp.rightMargin = dp(9);
         addView(leaf, leafLp);
 
-        infoText = new TextView(context);
-        infoText.setTextColor(Color.parseColor("#F4F8EC"));
-        infoText.setTextSize(10.5f);
-        infoText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        infoText.setTextIsSelectable(true);
-        addView(infoText);
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(VERTICAL);
+
+        line1Text = new TextView(context);
+        line1Text.setTextColor(Color.parseColor("#FAFDF5"));
+        line1Text.setTextSize(11.5f);
+        line1Text.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        textCol.addView(line1Text);
+
+        line2Text = new TextView(context);
+        line2Text.setTextColor(Color.parseColor("#D8E4CB"));
+        line2Text.setTextSize(10f);
+        line2Text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        textCol.addView(line2Text);
+
+        addView(textCol);
 
         Button copyBtn = new Button(context);
         copyBtn.setText(settings.isIndonesian() ? "SALIN" : "COPY");
         copyBtn.setAllCaps(false);
-        copyBtn.setTextColor(Color.parseColor("#2A3B22"));
-        copyBtn.setTextSize(9.5f);
+        copyBtn.setTextColor(Color.parseColor("#2A3A22"));
+        copyBtn.setTextSize(10.5f);
         copyBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        GradientDrawable cbg = new GradientDrawable();
-        cbg.setColor(Color.parseColor("#E6F4EAD2"));
-        cbg.setCornerRadius(dp(12));
+        GradientDrawable cbg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#F5FAF2DE"), Color.parseColor("#EEE9DFC4")});
+        cbg.setCornerRadius(dp(15));
         copyBtn.setBackground(cbg);
-        copyBtn.setPadding(dp(9), dp(0), dp(9), dp(0));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(22));
-        lp.leftMargin = dp(8);
+        copyBtn.setPadding(dp(12), 0, dp(12), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(26));
+        lp.leftMargin = dp(12);
         copyBtn.setLayoutParams(lp);
         copyBtn.setOnClickListener(v -> copyDiagnostics());
         addView(copyBtn);
@@ -103,13 +120,14 @@ public class DiagnosticHudView extends LinearLayout {
             am.getMemoryInfo(mi);
             long usedMb = (mi.totalMem - mi.availMem) / (1024L * 1024L);
             long totalMb = mi.totalMem / (1024L * 1024L);
-            memStr = usedMb + "/" + totalMb + "MB";
+            memStr = usedMb + " / " + totalMb + " MB";
         }
         String resLabel = settings.isAutoResolution() ? "Auto" : (settings.getResolutionScale() + "x");
         String capLabel = settings.getFpsCap() == 0 ? "Uncap" : (settings.getFpsCap() + "fps");
 
-        infoText.setText(String.format(Locale.US, "%s • %s • %s • %s",
-                settings.getPresetLabel(), resLabel, capLabel, memStr));
+        line1Text.setText(String.format(Locale.US, "%s • %s • %s",
+                settings.getPresetLabel(), resLabel, capLabel));
+        line2Text.setText(memStr);
 
         lastReport = "HM:STH (SLUS-20251)\n"
                 + "Dev-recomp: Reykhalifa\n"
@@ -141,22 +159,24 @@ public class DiagnosticHudView extends LinearLayout {
 
         LeafIconView(Context c) {
             super(c);
-            fill.setColor(Color.parseColor("#8BC34A"));
             fill.setStyle(Paint.Style.FILL);
-            vein.setColor(Color.parseColor("#4F7B24"));
+            vein.setColor(Color.parseColor("#3E6A1C"));
             vein.setStyle(Paint.Style.STROKE);
-            vein.setStrokeWidth(1.5f);
+            vein.setStrokeCap(Paint.Cap.ROUND);
         }
 
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
+            fill.setShader(new LinearGradient(0, h, w, 0,
+                    Color.parseColor("#65A636"), Color.parseColor("#AEE05B"), Shader.TileMode.CLAMP));
+            vein.setStrokeWidth(Math.max(1.5f, w * 0.08f));
             p.reset();
-            p.moveTo(w * 0.15f, h * 0.85f);
-            p.quadTo(w * 0.05f, h * 0.15f, w * 0.88f, h * 0.12f);
-            p.quadTo(w * 0.85f, h * 0.88f, w * 0.15f, h * 0.85f);
+            p.moveTo(w * 0.14f, h * 0.86f);
+            p.quadTo(w * 0.06f, h * 0.18f, w * 0.88f, h * 0.12f);
+            p.quadTo(w * 0.86f, h * 0.84f, w * 0.14f, h * 0.86f);
             c.drawPath(p, fill);
-            c.drawLine(w * 0.22f, h * 0.78f, w * 0.76f, h * 0.24f, vein);
+            c.drawLine(w * 0.22f, h * 0.78f, w * 0.74f, h * 0.24f, vein);
         }
     }
 }

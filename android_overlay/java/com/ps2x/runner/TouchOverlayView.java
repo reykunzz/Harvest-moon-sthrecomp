@@ -3,9 +3,12 @@ package com.ps2x.runner;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.util.SparseArray;
 import android.view.MotionEvent;
 import android.view.View;
@@ -14,16 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Modern native Android frosted-glass touch controls for Harvest Moon: Save the Homeland.
- * Icons match the official SLUS-20251 PS2 button functions:
- *   Cross (Action): Hand + Speech Bubble
- *   Square (Tool/Eat): Hoe + Watering Can
- *   Triangle (Camera): Camera Eye
- *   Circle (Cancel): Curved Back Arrow
- *   L1: Dog Whistle + Paw | L2: Horseshoe
- *   R1: Berry Basket      | R2: Hammer + Swap Arrows
- *   SELECT: Folded Map    | START: Backpack
- * Supports both floating virtual Analog Joystick (default) and classic frosted D-Pad.
+ * Modern native Android frosted-glass touch controls for Harvest Moon: Save the Homeland (SLUS-20251).
+ * Uses screen-height proportional sizing (looks crisp and balanced on BOTH phone and Samsung DeX),
+ * real layered translucent frosted-glass gradients, and detailed recognizable vector icons.
  */
 public class TouchOverlayView extends View {
 
@@ -50,19 +46,22 @@ public class TouchOverlayView extends View {
         final String id;
         final String iconType;
         final float defX, defY;
-        final float radDp;
+        final float sizeFrac; // fraction of min(width, height)
         final boolean isPill;
+        final boolean hasDot;
         final int bitMask;
         float cx, cy, rPx;
         boolean pressed;
 
-        BtnDef(String id, String iconType, float defX, float defY, float radDp, boolean isPill, int bitMask) {
+        BtnDef(String id, String iconType, float defX, float defY, float sizeFrac,
+               boolean isPill, boolean hasDot, int bitMask) {
             this.id = id;
             this.iconType = iconType;
             this.defX = defX;
             this.defY = defY;
-            this.radDp = radDp;
+            this.sizeFrac = sizeFrac;
             this.isPill = isPill;
+            this.hasDot = hasDot;
             this.bitMask = bitMask;
         }
     }
@@ -70,10 +69,13 @@ public class TouchOverlayView extends View {
     private final GameSettings settings;
     private final List<BtnDef> buttons = new ArrayList<>();
     private final SparseArray<BtnDef> activePointers = new SparseArray<>();
+    private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint innerRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint iconFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint iconCutPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint knobPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint editLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path tmpPath = new Path();
@@ -96,14 +98,19 @@ public class TouchOverlayView extends View {
         super(context);
         this.settings = settings;
         initButtons();
+        setLayerType(LAYER_TYPE_SOFTWARE, null); // Crisp icon shadows & subtle glass blur
+
         strokePaint.setStyle(Paint.Style.STROKE);
+        innerRimPaint.setStyle(Paint.Style.STROKE);
         iconPaint.setStyle(Paint.Style.STROKE);
         iconPaint.setStrokeCap(Paint.Cap.ROUND);
         iconPaint.setStrokeJoin(Paint.Join.ROUND);
         iconFillPaint.setStyle(Paint.Style.FILL);
+        iconCutPaint.setStyle(Paint.Style.FILL);
+        iconCutPaint.setColor(Color.argb(185, 58, 68, 52));
         editLabelPaint.setTextAlign(Paint.Align.CENTER);
         editLabelPaint.setColor(Color.parseColor("#FFF4D4"));
-        editLabelPaint.setTextSize(dp(10));
+        editLabelPaint.setShadowLayer(4f, 0f, 1f, Color.BLACK);
     }
 
     public void setOnPadChangedListener(OnPadChangedListener listener) {
@@ -127,44 +134,46 @@ public class TouchOverlayView extends View {
     }
 
     private void initButtons() {
-        // Ergonomic curved native Android action cluster (bottom-right)
-        buttons.add(new BtnDef("action", "hand_chat", 0.88f, 0.78f, 38f, false, BIT_CROSS));
-        buttons.add(new BtnDef("tool", "hoe_can", 0.77f, 0.71f, 29f, false, BIT_SQUARE));
-        buttons.add(new BtnDef("cam", "camera_eye", 0.84f, 0.56f, 22f, false, BIT_TRIANGLE));
-        buttons.add(new BtnDef("cancel", "back_arrow", 0.94f, 0.58f, 22f, false, BIT_CIRCLE));
+        // Right action cluster — generous proportions matching mockup
+        buttons.add(new BtnDef("action", "hand_chat", 0.885f, 0.775f, 0.118f, false, false, BIT_CROSS));
+        buttons.add(new BtnDef("tool", "hoe_can", 0.782f, 0.715f, 0.090f, false, false, BIT_SQUARE));
+        buttons.add(new BtnDef("cam", "camera_eye", 0.855f, 0.560f, 0.068f, false, false, BIT_TRIANGLE));
+        buttons.add(new BtnDef("cancel", "back_arrow", 0.942f, 0.595f, 0.064f, false, false, BIT_CIRCLE));
 
-        // Sleek frosted pill shortcuts (above left / above right)
-        buttons.add(new BtnDef("dog", "dog_whistle", 0.08f, 0.48f, 24f, true, BIT_L1));
-        buttons.add(new BtnDef("horse", "horseshoe", 0.175f, 0.48f, 24f, true, BIT_L2));
-        buttons.add(new BtnDef("item_swap", "basket", 0.82f, 0.40f, 24f, true, BIT_R1));
-        buttons.add(new BtnDef("tool_swap", "hammer_swap", 0.92f, 0.40f, 24f, true, BIT_R2));
+        // Left & right frosted pill shortcuts
+        buttons.add(new BtnDef("dog", "dog_whistle", 0.072f, 0.455f, 0.056f, true, false, BIT_L1));
+        buttons.add(new BtnDef("horse", "horseshoe", 0.168f, 0.455f, 0.056f, true, false, BIT_L2));
+        buttons.add(new BtnDef("item_swap", "basket", 0.835f, 0.410f, 0.056f, true, false, BIT_R1));
+        buttons.add(new BtnDef("tool_swap", "hammer_swap", 0.930f, 0.410f, 0.056f, true, false, BIT_R2));
 
-        // Top-right minimal icon pills (SELECT = Map, START = Bag/Status)
-        buttons.add(new BtnDef("map", "map_icon", 0.71f, 0.075f, 18f, true, BIT_SELECT));
-        buttons.add(new BtnDef("bag", "bag_icon", 0.79f, 0.075f, 18f, true, BIT_START));
+        // Top-right frosted utility pills (SELECT = Map, START = Backpack)
+        buttons.add(new BtnDef("map", "map_icon", 0.675f, 0.068f, 0.044f, true, true, BIT_SELECT));
+        buttons.add(new BtnDef("bag", "bag_icon", 0.758f, 0.068f, 0.044f, true, true, BIT_START));
 
-        // Classic D-Pad buttons (used only when Analog Virtual toggle is OFF)
-        buttons.add(new BtnDef("dpad_up", "arrow_up", 0.13f, 0.62f, 21f, false, BIT_UP));
-        buttons.add(new BtnDef("dpad_down", "arrow_down", 0.13f, 0.86f, 21f, false, BIT_DOWN));
-        buttons.add(new BtnDef("dpad_left", "arrow_left", 0.06f, 0.74f, 21f, false, BIT_LEFT));
-        buttons.add(new BtnDef("dpad_right", "arrow_right", 0.20f, 0.74f, 21f, false, BIT_RIGHT));
+        // Classic D-Pad buttons (used when Analog Virtual toggle is OFF)
+        buttons.add(new BtnDef("dpad_up", "arrow_up", 0.13f, 0.60f, 0.055f, false, false, BIT_UP));
+        buttons.add(new BtnDef("dpad_down", "arrow_down", 0.13f, 0.85f, 0.055f, false, false, BIT_DOWN));
+        buttons.add(new BtnDef("dpad_left", "arrow_left", 0.06f, 0.725f, 0.055f, false, false, BIT_LEFT));
+        buttons.add(new BtnDef("dpad_right", "arrow_right", 0.20f, 0.725f, 0.055f, false, false, BIT_RIGHT));
     }
 
     private void layoutButtons(int w, int h) {
         if (w <= 0 || h <= 0) return;
+        float base = Math.min(w, h);
         float scale = settings.getTouchScale() / 100f;
         for (BtnDef b : buttons) {
             b.cx = w * settings.getControlPosX(b.id, b.defX);
             b.cy = h * settings.getControlPosY(b.id, b.defY);
-            b.rPx = dp(b.radDp * scale);
+            b.rPx = base * b.sizeFrac * scale;
         }
         stickCx = w * settings.getControlPosX("stick", 0.13f);
         stickCy = h * settings.getControlPosY("stick", 0.74f);
-        stickRadius = dp(56f * scale);
+        stickRadius = base * 0.165f * scale;
         if (stickPointerId == -1) {
             stickKnobX = stickCx;
             stickKnobY = stickCy;
         }
+        editLabelPaint.setTextSize(Math.max(12f, base * 0.022f));
     }
 
     @Override
@@ -179,50 +188,77 @@ public class TouchOverlayView extends View {
         layoutButtons(getWidth(), getHeight());
 
         boolean useAnalog = settings.isAnalogStickEnabled();
-        int baseAlpha = Math.round(settings.getTouchOpacity() * 2.1f);
-        int bgAlpha = Math.max(40, Math.min(180, Math.round(baseAlpha * 0.42f)));
-        int pressBgAlpha = Math.max(90, Math.min(230, Math.round(baseAlpha * 0.78f)));
-        int strokeAlpha = Math.max(85, Math.min(230, Math.round(baseAlpha * 0.85f)));
-        int iconAlpha = Math.max(150, Math.min(255, Math.round(settings.getTouchOpacity() * 2.55f)));
+        float opacity = Math.max(0.35f, Math.min(1.0f, settings.getTouchOpacity() / 100f));
 
         if (useAnalog) {
-            drawJoystick(canvas, bgAlpha, pressBgAlpha, strokeAlpha, iconAlpha);
+            drawJoystick(canvas, opacity);
         }
 
         for (BtnDef b : buttons) {
             if (useAnalog && b.id.startsWith("dpad_")) continue;
-            if (!useAnalog && false) continue;
-            drawButton(canvas, b, bgAlpha, pressBgAlpha, strokeAlpha, iconAlpha);
+            drawButton(canvas, b, opacity);
         }
     }
 
-    private void drawJoystick(Canvas c, int bgAlpha, int pressBgAlpha, int strokeAlpha, int iconAlpha) {
-        fillPaint.setColor(Color.argb(stickPointerId != -1 ? pressBgAlpha / 2 + 25 : bgAlpha, 240, 246, 232));
-        c.drawCircle(stickCx, stickCy, stickRadius, fillPaint);
+    private void drawJoystick(Canvas c, float opacity) {
+        boolean active = stickPointerId != -1;
+        // Soft drop shadow
+        shadowPaint.setColor(Color.argb(Math.round(55 * opacity), 18, 26, 16));
+        c.drawCircle(stickCx, stickCy + stickRadius * 0.04f, stickRadius * 1.03f, shadowPaint);
 
-        strokePaint.setStrokeWidth(dp(1.5f));
-        strokePaint.setColor(Color.argb(editMode ? 240 : strokeAlpha, editMode ? 255 : 255, editMode ? 220 : 255, editMode ? 120 : 245));
+        // Frosted glass radial base
+        int topCol = Color.argb(Math.round((active ? 145 : 112) * opacity), 248, 250, 240);
+        int botCol = Color.argb(Math.round((active ? 115 : 88) * opacity), 178, 190, 168);
+        fillPaint.setShader(new LinearGradient(
+                stickCx, stickCy - stickRadius, stickCx, stickCy + stickRadius,
+                topCol, botCol, Shader.TileMode.CLAMP));
+        c.drawCircle(stickCx, stickCy, stickRadius, fillPaint);
+        fillPaint.setShader(null);
+
+        // Outer crisp glass rim
+        strokePaint.setStrokeWidth(Math.max(2f, stickRadius * 0.025f));
+        strokePaint.setColor(editMode
+                ? Color.argb(240, 255, 220, 115)
+                : Color.argb(Math.round(215 * opacity), 255, 255, 248));
         c.drawCircle(stickCx, stickCy, stickRadius, strokePaint);
 
-        // Subtle directional chevrons inside outer ring
-        iconFillPaint.setColor(Color.argb(Math.min(180, iconAlpha), 255, 250, 235));
+        // Subtle inner rim
+        innerRimPaint.setStrokeWidth(Math.max(1f, stickRadius * 0.012f));
+        innerRimPaint.setColor(Color.argb(Math.round(70 * opacity), 255, 255, 255));
+        c.drawCircle(stickCx, stickCy, stickRadius * 0.94f, innerRimPaint);
+
+        // Directional arrows
+        iconFillPaint.setShader(null);
+        iconFillPaint.setColor(Color.argb(Math.round(215 * opacity), 255, 252, 242));
         float o = stickRadius * 0.78f;
-        float t = dp(4f);
+        float t = stickRadius * 0.075f;
         drawTinyTri(c, stickCx, stickCy - o, t, 0);
         drawTinyTri(c, stickCx, stickCy + o, t, 180);
         drawTinyTri(c, stickCx - o, stickCy, t, 270);
         drawTinyTri(c, stickCx + o, stickCy, t, 90);
 
-        // Thumb knob
+        // 3D frosted cream thumb knob
         float kr = stickRadius * 0.40f;
-        knobPaint.setColor(Color.argb(stickPointerId != -1 ? 225 : Math.min(200, bgAlpha + 100), 250, 246, 235));
+        shadowPaint.setColor(Color.argb(Math.round(70 * opacity), 20, 28, 18));
+        c.drawCircle(stickKnobX, stickKnobY + kr * 0.12f, kr * 1.03f, shadowPaint);
+
+        knobPaint.setShader(new RadialGradient(
+                stickKnobX - kr * 0.28f, stickKnobY - kr * 0.28f, kr * 1.35f,
+                new int[]{
+                        Color.argb(Math.round((active ? 245 : 230) * opacity), 255, 255, 252),
+                        Color.argb(Math.round((active ? 220 : 195) * opacity), 232, 232, 220),
+                        Color.argb(Math.round((active ? 195 : 165) * opacity), 192, 196, 182)
+                },
+                new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(stickKnobX, stickKnobY, kr, knobPaint);
-        strokePaint.setStrokeWidth(dp(1.2f));
-        strokePaint.setColor(Color.argb(strokeAlpha, 255, 255, 255));
+        knobPaint.setShader(null);
+
+        strokePaint.setStrokeWidth(Math.max(1.5f, stickRadius * 0.02f));
+        strokePaint.setColor(Color.argb(Math.round(235 * opacity), 255, 255, 255));
         c.drawCircle(stickKnobX, stickKnobY, kr, strokePaint);
 
         if (editMode) {
-            c.drawText("ANALOG", stickCx, stickCy + stickRadius + dp(12), editLabelPaint);
+            c.drawText("ANALOG", stickCx, stickCy + stickRadius + editLabelPaint.getTextSize() * 1.2f, editLabelPaint);
         }
     }
 
@@ -232,85 +268,161 @@ public class TouchOverlayView extends View {
         c.rotate(deg);
         tmpPath.reset();
         tmpPath.moveTo(0, -s);
-        tmpPath.lineTo(-s * 0.8f, s * 0.7f);
-        tmpPath.lineTo(s * 0.8f, s * 0.7f);
+        tmpPath.lineTo(-s * 0.85f, s * 0.72f);
+        tmpPath.lineTo(s * 0.85f, s * 0.72f);
         tmpPath.close();
         c.drawPath(tmpPath, iconFillPaint);
         c.restore();
     }
 
-    private void drawButton(Canvas c, BtnDef b, int bgAlpha, int pressBgAlpha, int strokeAlpha, int iconAlpha) {
-        int fg = Color.argb(iconAlpha, 255, 251, 240);
-        int bg = b.pressed
-                ? Color.argb(pressBgAlpha, 140, 195, 95)
-                : Color.argb(bgAlpha, 235, 242, 228);
-        int st = editMode
-                ? Color.argb(240, 255, 215, 110)
-                : Color.argb(b.pressed ? 245 : strokeAlpha, 255, 255, 248);
+    private void drawButton(Canvas c, BtnDef b, float opacity) {
+        float hw = b.isPill ? b.rPx * 1.62f : b.rPx;
+        float hh = b.isPill ? b.rPx * 0.90f : b.rPx;
+        float scalePress = b.pressed ? 0.94f : 1.0f;
 
-        fillPaint.setColor(bg);
-        strokePaint.setStrokeWidth(dp(b.pressed ? 2.0f : 1.4f));
-        strokePaint.setColor(st);
+        c.save();
+        c.scale(scalePress, scalePress, b.cx, b.cy);
+
+        // Soft drop shadow
+        shadowPaint.setColor(Color.argb(Math.round(62 * opacity), 16, 24, 14));
+        if (b.isPill) {
+            tmpRect.set(b.cx - hw, b.cy - hh + hh * 0.08f, b.cx + hw, b.cy + hh + hh * 0.08f);
+            c.drawRoundRect(tmpRect, hh, hh, shadowPaint);
+        } else {
+            c.drawCircle(b.cx, b.cy + b.rPx * 0.05f, b.rPx * 1.02f, shadowPaint);
+        }
+
+        // Frosted glass gradient fill
+        int topCol = b.pressed
+                ? Color.argb(Math.round(188 * opacity), 162, 212, 118)
+                : Color.argb(Math.round(135 * opacity), 248, 250, 242);
+        int botCol = b.pressed
+                ? Color.argb(Math.round(165 * opacity), 106, 158, 72)
+                : Color.argb(Math.round(105 * opacity), 178, 188, 168);
+
+        fillPaint.setShader(new LinearGradient(b.cx, b.cy - hh, b.cx, b.cy + hh,
+                topCol, botCol, Shader.TileMode.CLAMP));
+        strokePaint.setStrokeWidth(Math.max(1.8f, hh * (b.pressed ? 0.055f : 0.036f)));
+        strokePaint.setColor(editMode
+                ? Color.argb(245, 255, 220, 115)
+                : Color.argb(Math.round((b.pressed ? 250 : 220) * opacity), 255, 255, 248));
+
+        innerRimPaint.setStrokeWidth(Math.max(1f, hh * 0.018f));
+        innerRimPaint.setColor(Color.argb(Math.round(78 * opacity), 255, 255, 255));
 
         if (b.isPill) {
-            float hw = b.rPx * 1.45f;
-            float hh = b.rPx * 0.78f;
             tmpRect.set(b.cx - hw, b.cy - hh, b.cx + hw, b.cy + hh);
             c.drawRoundRect(tmpRect, hh, hh, fillPaint);
             c.drawRoundRect(tmpRect, hh, hh, strokePaint);
+            tmpRect.inset(hh * 0.07f, hh * 0.07f);
+            c.drawRoundRect(tmpRect, hh * 0.93f, hh * 0.93f, innerRimPaint);
         } else {
             c.drawCircle(b.cx, b.cy, b.rPx, fillPaint);
             c.drawCircle(b.cx, b.cy, b.rPx, strokePaint);
+            c.drawCircle(b.cx, b.cy, b.rPx * 0.93f, innerRimPaint);
+        }
+        fillPaint.setShader(null);
+
+        // Optional small notification dot on top-right Map/Backpack pills (like mockup)
+        if (b.hasDot) {
+            iconFillPaint.setColor(Color.argb(Math.round(235 * opacity), 255, 253, 245));
+            c.drawCircle(b.cx + hw * 0.62f, b.cy - hh * 0.48f, hh * 0.14f, iconFillPaint);
         }
 
-        drawIcon(c, b.iconType, b.cx, b.cy, b.rPx * (b.isPill ? 0.52f : 0.46f), fg);
+        // Cream-white crisp icon with subtle shadow for readability
+        int fg = Color.argb(Math.round(248 * opacity), 255, 252, 242);
+        iconPaint.setShadowLayer(3f, 0f, 1.2f, Color.argb(80, 20, 28, 16));
+        iconFillPaint.setShadowLayer(3f, 0f, 1.2f, Color.argb(80, 20, 28, 16));
+        drawIcon(c, b.iconType, b.cx, b.cy, b.isPill ? hh * 0.62f : b.rPx * 0.54f, fg);
+        iconPaint.clearShadowLayer();
+        iconFillPaint.clearShadowLayer();
+
+        c.restore();
 
         if (editMode) {
-            c.drawText(b.id, b.cx, b.cy + b.rPx + dp(10), editLabelPaint);
+            c.drawText(b.id, b.cx, b.cy + hh + editLabelPaint.getTextSize() * 1.1f, editLabelPaint);
         }
     }
 
     private void drawIcon(Canvas c, String type, float cx, float cy, float s, int color) {
         iconPaint.setColor(color);
         iconFillPaint.setColor(color);
-        iconPaint.setStrokeWidth(Math.max(dp(1.6f), s * 0.13f));
+        iconPaint.setStrokeWidth(Math.max(2.0f, s * 0.125f));
 
         switch (type) {
             case "hand_chat": {
-                // Speech bubble (top-right)
-                tmpRect.set(cx - s * 0.05f, cy - s * 0.92f, cx + s * 0.95f, cy - s * 0.18f);
-                c.drawRoundRect(tmpRect, s * 0.35f, s * 0.35f, iconFillPaint);
-                // 3 tiny dots inside bubble
-                int dotCol = Color.argb(200, 58, 72, 48);
-                knobPaint.setColor(dotCol);
-                c.drawCircle(cx + s * 0.23f, cy - s * 0.55f, s * 0.08f, knobPaint);
-                c.drawCircle(cx + s * 0.45f, cy - s * 0.55f, s * 0.08f, knobPaint);
-                c.drawCircle(cx + s * 0.67f, cy - s * 0.55f, s * 0.08f, knobPaint);
-                // Friendly raised hand (bottom-left)
+                // Speech bubble with tail (upper right)
+                tmpRect.set(cx - s * 0.04f, cy - s * 0.94f, cx + s * 0.96f, cy - s * 0.22f);
+                c.drawRoundRect(tmpRect, s * 0.36f, s * 0.36f, iconFillPaint);
                 tmpPath.reset();
-                tmpPath.moveTo(cx - s * 0.55f, cy + s * 0.85f);
-                tmpPath.lineTo(cx - s * 0.72f, cy + s * 0.20f);
-                tmpPath.lineTo(cx - s * 0.45f, cy - s * 0.12f);
-                tmpPath.lineTo(cx - s * 0.18f, cy - s * 0.25f);
-                tmpPath.lineTo(cx + s * 0.12f, cy - s * 0.05f);
-                tmpPath.lineTo(cx + s * 0.10f, cy + s * 0.65f);
-                tmpPath.quadTo(cx - s * 0.18f, cy + s * 0.98f, cx - s * 0.55f, cy + s * 0.85f);
+                tmpPath.moveTo(cx + s * 0.18f, cy - s * 0.26f);
+                tmpPath.lineTo(cx + s * 0.06f, cy - s * 0.04f);
+                tmpPath.lineTo(cx + s * 0.40f, cy - s * 0.26f);
+                tmpPath.close();
                 c.drawPath(tmpPath, iconFillPaint);
+                // 3 dots cut inside speech bubble
+                c.drawCircle(cx + s * 0.23f, cy - s * 0.58f, s * 0.075f, iconCutPaint);
+                c.drawCircle(cx + s * 0.46f, cy - s * 0.58f, s * 0.075f, iconCutPaint);
+                c.drawCircle(cx + s * 0.69f, cy - s * 0.58f, s * 0.075f, iconCutPaint);
+
+                // Clean open 5-finger waving hand (lower left)
+                c.save();
+                c.translate(cx - s * 0.24f, cy + s * 0.28f);
+                c.rotate(-14f);
+                // Palm
+                tmpRect.set(-s * 0.30f, -s * 0.05f, s * 0.30f, s * 0.54f);
+                c.drawRoundRect(tmpRect, s * 0.24f, s * 0.24f, iconFillPaint);
+                // Thumb (right)
+                c.save();
+                c.rotate(42f, s * 0.20f, s * 0.26f);
+                tmpRect.set(s * 0.16f, -s * 0.06f, s * 0.35f, s * 0.38f);
+                c.drawRoundRect(tmpRect, s * 0.10f, s * 0.10f, iconFillPaint);
+                c.restore();
+                // 4 fingers
+                float[] fx = {-0.26f, -0.10f, 0.06f, 0.21f};
+                float[] fh = {0.42f, 0.56f, 0.52f, 0.38f};
+                for (int i = 0; i < 4; i++) {
+                    tmpRect.set(s * (fx[i] - 0.065f), -s * fh[i], s * (fx[i] + 0.065f), s * 0.12f);
+                    c.drawRoundRect(tmpRect, s * 0.065f, s * 0.065f, iconFillPaint);
+                }
+                c.restore();
                 break;
             }
             case "hoe_can": {
-                // Hoe handle + blade
-                c.drawLine(cx - s * 0.75f, cy + s * 0.62f, cx + s * 0.22f, cy - s * 0.62f, iconPaint);
-                c.drawLine(cx + s * 0.10f, cy - s * 0.72f, cx + s * 0.62f, cy - s * 0.32f, iconPaint);
-                // Watering can body (right-bottom)
-                tmpRect.set(cx - s * 0.02f, cy + s * 0.10f, cx + s * 0.68f, cy + s * 0.72f);
+                // Garden Hoe (upper left)
+                iconPaint.setStrokeWidth(Math.max(2.2f, s * 0.12f));
+                c.drawLine(cx - s * 0.72f, cy + s * 0.28f, cx - s * 0.04f, cy - s * 0.78f, iconPaint);
+                tmpPath.reset();
+                tmpPath.moveTo(cx - s * 0.22f, cy - s * 0.80f);
+                tmpPath.lineTo(cx + s * 0.16f, cy - s * 0.62f);
+                tmpPath.lineTo(cx + s * 0.02f, cy - s * 0.34f);
+                tmpPath.lineTo(cx - s * 0.26f, cy - s * 0.60f);
+                tmpPath.close();
+                c.drawPath(tmpPath, iconFillPaint);
+
+                // Watering Can (lower right)
+                tmpRect.set(cx - s * 0.05f, cy + s * 0.05f, cx + s * 0.66f, cy + s * 0.72f);
                 c.drawRoundRect(tmpRect, s * 0.14f, s * 0.14f, iconFillPaint);
-                c.drawLine(cx - s * 0.02f, cy + s * 0.45f, cx - s * 0.42f, cy + s * 0.12f, iconPaint);
+                // Top arch handle
+                tmpRect.set(cx + s * 0.05f, cy - s * 0.36f, cx + s * 0.62f, cy + s * 0.18f);
+                c.drawArc(tmpRect, 180, 180, false, iconPaint);
+                // Back handle
+                tmpRect.set(cx + s * 0.45f, cy + s * 0.12f, cx + s * 0.84f, cy + s * 0.60f);
+                c.drawArc(tmpRect, -90, 180, false, iconPaint);
+                // Spout + flared rose head
+                c.drawLine(cx - s * 0.02f, cy + s * 0.48f, cx - s * 0.56f, cy + s * 0.06f, iconPaint);
+                c.save();
+                c.translate(cx - s * 0.60f, cy + s * 0.02f);
+                c.rotate(-42f);
+                tmpRect.set(-s * 0.08f, -s * 0.16f, s * 0.08f, s * 0.16f);
+                c.drawRoundRect(tmpRect, s * 0.06f, s * 0.06f, iconFillPaint);
+                c.restore();
                 break;
             }
             case "camera_eye": {
-                // Focus brackets + eye
-                float b = s * 0.75f, k = s * 0.28f;
+                // Viewfinder corner brackets
+                float b = s * 0.78f, k = s * 0.28f;
+                iconPaint.setStrokeWidth(Math.max(2.0f, s * 0.12f));
                 c.drawLine(cx - b, cy - b + k, cx - b, cy - b, iconPaint);
                 c.drawLine(cx - b, cy - b, cx - b + k, cy - b, iconPaint);
                 c.drawLine(cx + b - k, cy - b, cx + b, cy - b, iconPaint);
@@ -319,76 +431,154 @@ public class TouchOverlayView extends View {
                 c.drawLine(cx - b, cy + b, cx - b + k, cy + b, iconPaint);
                 c.drawLine(cx + b - k, cy + b, cx + b, cy + b, iconPaint);
                 c.drawLine(cx + b, cy + b, cx + b, cy + b - k, iconPaint);
+                // Eye outline
                 tmpPath.reset();
-                tmpPath.moveTo(cx - s * 0.62f, cy);
-                tmpPath.quadTo(cx, cy - s * 0.56f, cx + s * 0.62f, cy);
-                tmpPath.quadTo(cx, cy + s * 0.56f, cx - s * 0.62f, cy);
+                tmpPath.moveTo(cx - s * 0.60f, cy);
+                tmpPath.quadTo(cx, cy - s * 0.56f, cx + s * 0.60f, cy);
+                tmpPath.quadTo(cx, cy + s * 0.56f, cx - s * 0.60f, cy);
                 c.drawPath(tmpPath, iconPaint);
-                c.drawCircle(cx, cy, s * 0.20f, iconFillPaint);
+                // Iris + glint
+                c.drawCircle(cx, cy, s * 0.23f, iconFillPaint);
+                c.drawCircle(cx - s * 0.07f, cy - s * 0.07f, s * 0.075f, iconCutPaint);
                 break;
             }
             case "back_arrow": {
-                // Curved undo/back arrow
-                tmpRect.set(cx - s * 0.55f, cy - s * 0.25f, cx + s * 0.65f, cy + s * 0.68f);
+                // Bold curved return arrow
+                iconPaint.setStrokeWidth(Math.max(2.4f, s * 0.18f));
+                tmpRect.set(cx - s * 0.52f, cy - s * 0.18f, cx + s * 0.62f, cy + s * 0.64f);
                 c.drawArc(tmpRect, -90, 180, false, iconPaint);
-                c.drawLine(cx - s * 0.55f, cy - s * 0.25f, cx + s * 0.08f, cy - s * 0.25f, iconPaint);
-                c.drawLine(cx - s * 0.55f, cy - s * 0.25f, cx - s * 0.18f, cy - s * 0.62f, iconPaint);
-                c.drawLine(cx - s * 0.55f, cy - s * 0.25f, cx - s * 0.18f, cy + s * 0.10f, iconPaint);
+                c.drawLine(cx - s * 0.48f, cy - s * 0.18f, cx + s * 0.12f, cy - s * 0.18f, iconPaint);
+                c.drawLine(cx - s * 0.52f, cy - s * 0.18f, cx - s * 0.12f, cy - s * 0.56f, iconPaint);
+                c.drawLine(cx - s * 0.52f, cy - s * 0.18f, cx - s * 0.12f, cy + s * 0.20f, iconPaint);
                 break;
             }
             case "dog_whistle": {
-                // Whistle body + tiny paw dot
-                c.drawCircle(cx - s * 0.28f, cy + s * 0.22f, s * 0.42f, iconFillPaint);
-                tmpRect.set(cx - s * 0.28f, cy - s * 0.14f, cx + s * 0.78f, cy + s * 0.28f);
-                c.drawRoundRect(tmpRect, s * 0.15f, s * 0.15f, iconFillPaint);
-                c.drawCircle(cx + s * 0.12f, cy - s * 0.58f, s * 0.14f, iconFillPaint);
-                c.drawCircle(cx - s * 0.20f, cy - s * 0.66f, s * 0.10f, iconFillPaint);
-                c.drawCircle(cx + s * 0.42f, cy - s * 0.66f, s * 0.10f, iconFillPaint);
+                // Sports whistle (tilted slightly)
+                c.save();
+                c.translate(cx - s * 0.06f, cy + s * 0.26f);
+                c.rotate(-12f);
+                c.drawCircle(-s * 0.24f, 0, s * 0.36f, iconFillPaint);
+                tmpRect.set(-s * 0.24f, -s * 0.32f, s * 0.72f, -s * 0.02f);
+                c.drawRoundRect(tmpRect, s * 0.10f, s * 0.10f, iconFillPaint);
+                c.drawCircle(-s * 0.24f, 0, s * 0.12f, iconCutPaint);
+                c.restore();
+                // Paw print above whistle
+                float py = cy - s * 0.46f, px = cx + s * 0.28f;
+                c.drawCircle(px, py, s * 0.15f, iconFillPaint);
+                c.drawCircle(px - s * 0.22f, py - s * 0.18f, s * 0.08f, iconFillPaint);
+                c.drawCircle(px, py - s * 0.27f, s * 0.085f, iconFillPaint);
+                c.drawCircle(px + s * 0.22f, py - s * 0.18f, s * 0.08f, iconFillPaint);
                 break;
             }
             case "horseshoe": {
-                tmpRect.set(cx - s * 0.60f, cy - s * 0.65f, cx + s * 0.60f, cy + s * 0.65f);
-                iconPaint.setStrokeWidth(Math.max(dp(2.6f), s * 0.26f));
-                c.drawArc(tmpRect, -40, 260, false, iconPaint);
+                // Thick realistic U-shaped horseshoe with flared ends & nail holes
+                iconPaint.setStrokeWidth(Math.max(3.2f, s * 0.28f));
+                tmpRect.set(cx - s * 0.56f, cy - s * 0.62f, cx + s * 0.56f, cy + s * 0.64f);
+                c.drawArc(tmpRect, -42, 264, false, iconPaint);
+                // Little nail dots
+                float[] angs = {195, 145, 90, 35, -15};
+                for (float a : angs) {
+                    double rad = Math.toRadians(a);
+                    float nx = cx + (float) Math.cos(rad) * s * 0.56f;
+                    float ny = cy + (float) Math.sin(rad) * s * 0.62f;
+                    c.drawCircle(nx, ny, s * 0.055f, iconCutPaint);
+                }
                 break;
             }
             case "basket": {
-                // Harvest berry basket
-                tmpRect.set(cx - s * 0.65f, cy - s * 0.08f, cx + s * 0.65f, cy + s * 0.68f);
-                c.drawRoundRect(tmpRect, s * 0.20f, s * 0.20f, iconFillPaint);
-                tmpRect.set(cx - s * 0.45f, cy - s * 0.70f, cx + s * 0.45f, cy + s * 0.15f);
-                c.drawArc(tmpRect, 180, 180, false, iconPaint);
+                // REAL Woven Harvest Berry Basket (NOT a padlock!)
+                // Berries peeking over the rim
+                c.drawCircle(cx - s * 0.30f, cy - s * 0.10f, s * 0.18f, iconFillPaint);
+                c.drawCircle(cx, cy - s * 0.18f, s * 0.20f, iconFillPaint);
+                c.drawCircle(cx + s * 0.30f, cy - s * 0.10f, s * 0.18f, iconFillPaint);
+                // Flared trapezoid woven body
+                tmpPath.reset();
+                tmpPath.moveTo(cx - s * 0.78f, cy - s * 0.02f);
+                tmpPath.lineTo(cx + s * 0.78f, cy - s * 0.02f);
+                tmpPath.lineTo(cx + s * 0.58f, cy + s * 0.66f);
+                tmpPath.lineTo(cx - s * 0.58f, cy + s * 0.66f);
+                tmpPath.close();
+                c.drawPath(tmpPath, iconFillPaint);
+                // Thick lip rim bar
+                tmpRect.set(cx - s * 0.86f, cy - s * 0.10f, cx + s * 0.86f, cy + s * 0.08f);
+                c.drawRoundRect(tmpRect, s * 0.08f, s * 0.08f, iconFillPaint);
+                // Weave cut lines
+                Paint weave = new Paint(Paint.ANTI_ALIAS_FLAG);
+                weave.setColor(Color.argb(175, 58, 68, 52));
+                weave.setStrokeWidth(Math.max(1.5f, s * 0.075f));
+                weave.setStrokeCap(Paint.Cap.ROUND);
+                c.drawLine(cx - s * 0.34f, cy + s * 0.16f, cx - s * 0.26f, cy + s * 0.54f, weave);
+                c.drawLine(cx, cy + s * 0.16f, cx, cy + s * 0.54f, weave);
+                c.drawLine(cx + s * 0.34f, cy + s * 0.16f, cx + s * 0.26f, cy + s * 0.54f, weave);
+                // Wide braided arch handle
+                iconPaint.setStrokeWidth(Math.max(2.0f, s * 0.13f));
+                tmpRect.set(cx - s * 0.52f, cy - s * 0.76f, cx + s * 0.52f, cy + s * 0.16f);
+                c.drawArc(tmpRect, 185, 170, false, iconPaint);
                 break;
             }
             case "hammer_swap": {
-                // Hammer diagonal + tiny swap arrows
-                c.drawLine(cx - s * 0.55f, cy + s * 0.60f, cx + s * 0.25f, cy - s * 0.28f, iconPaint);
-                c.drawLine(cx - s * 0.02f, cy - s * 0.55f, cx + s * 0.52f, cy - s * 0.02f, iconPaint);
-                c.drawLine(cx + s * 0.28f, cy + s * 0.32f, cx + s * 0.78f, cy + s * 0.32f, iconPaint);
-                c.drawLine(cx + s * 0.28f, cy + s * 0.62f, cx + s * 0.78f, cy + s * 0.62f, iconPaint);
+                // Sturdy farm hammer (left/diagonal)
+                iconPaint.setStrokeWidth(Math.max(2.4f, s * 0.16f));
+                c.drawLine(cx - s * 0.68f, cy + s * 0.56f, cx + s * 0.06f, cy - s * 0.32f, iconPaint);
+                c.save();
+                c.translate(cx + s * 0.08f, cy - s * 0.34f);
+                c.rotate(38f);
+                tmpRect.set(-s * 0.34f, -s * 0.16f, s * 0.34f, s * 0.16f);
+                c.drawRoundRect(tmpRect, s * 0.07f, s * 0.07f, iconFillPaint);
+                c.restore();
+                // Double horizontal swap arrows (lower right)
+                iconPaint.setStrokeWidth(Math.max(1.8f, s * 0.11f));
+                c.drawLine(cx + s * 0.16f, cy + s * 0.28f, cx + s * 0.76f, cy + s * 0.28f, iconPaint);
+                c.drawLine(cx + s * 0.58f, cy + s * 0.14f, cx + s * 0.76f, cy + s * 0.28f, iconPaint);
+                c.drawLine(cx + s * 0.16f, cy + s * 0.58f, cx + s * 0.76f, cy + s * 0.58f, iconPaint);
+                c.drawLine(cx + s * 0.16f, cy + s * 0.58f, cx + s * 0.34f, cy + s * 0.72f, iconPaint);
                 break;
             }
             case "map_icon": {
-                // Folded 3-panel map
+                // 3-panel folded map with crease lines
                 tmpPath.reset();
-                tmpPath.moveTo(cx - s * 0.78f, cy - s * 0.45f);
-                tmpPath.lineTo(cx - s * 0.25f, cy - s * 0.68f);
-                tmpPath.lineTo(cx + s * 0.25f, cy - s * 0.45f);
-                tmpPath.lineTo(cx + s * 0.78f, cy - s * 0.68f);
-                tmpPath.lineTo(cx + s * 0.78f, cy + s * 0.48f);
-                tmpPath.lineTo(cx + s * 0.25f, cy + s * 0.70f);
-                tmpPath.lineTo(cx - s * 0.25f, cy + s * 0.48f);
-                tmpPath.lineTo(cx - s * 0.78f, cy + s * 0.70f);
+                tmpPath.moveTo(cx - s * 0.80f, cy - s * 0.44f);
+                tmpPath.lineTo(cx - s * 0.26f, cy - s * 0.68f);
+                tmpPath.lineTo(cx + s * 0.26f, cy - s * 0.44f);
+                tmpPath.lineTo(cx + s * 0.80f, cy - s * 0.68f);
+                tmpPath.lineTo(cx + s * 0.80f, cy + s * 0.48f);
+                tmpPath.lineTo(cx + s * 0.26f, cy + s * 0.70f);
+                tmpPath.lineTo(cx - s * 0.26f, cy + s * 0.48f);
+                tmpPath.lineTo(cx - s * 0.80f, cy + s * 0.70f);
                 tmpPath.close();
                 c.drawPath(tmpPath, iconFillPaint);
+                Paint fold = new Paint(Paint.ANTI_ALIAS_FLAG);
+                fold.setColor(Color.argb(175, 58, 68, 52));
+                fold.setStrokeWidth(Math.max(1.5f, s * 0.08f));
+                c.drawLine(cx - s * 0.26f, cy - s * 0.62f, cx - s * 0.26f, cy + s * 0.44f, fold);
+                c.drawLine(cx + s * 0.26f, cy - s * 0.40f, cx + s * 0.26f, cy + s * 0.64f, fold);
                 break;
             }
             case "bag_icon": {
-                // Backpack status icon
-                tmpRect.set(cx - s * 0.62f, cy - s * 0.32f, cx + s * 0.62f, cy + s * 0.70f);
-                c.drawRoundRect(tmpRect, s * 0.26f, s * 0.26f, iconFillPaint);
-                tmpRect.set(cx - s * 0.32f, cy - s * 0.72f, cx + s * 0.32f, cy - s * 0.15f);
+                // REAL Traveler Backpack (NOT a padlock!)
+                // Small top carry loop
+                iconPaint.setStrokeWidth(Math.max(1.8f, s * 0.11f));
+                tmpRect.set(cx - s * 0.18f, cy - s * 0.80f, cx + s * 0.18f, cy - s * 0.42f);
                 c.drawArc(tmpRect, 180, 180, false, iconPaint);
+                // Side pocket bumps
+                tmpRect.set(cx - s * 0.78f, cy + s * 0.08f, cx - s * 0.50f, cy + s * 0.60f);
+                c.drawRoundRect(tmpRect, s * 0.12f, s * 0.12f, iconFillPaint);
+                tmpRect.set(cx + s * 0.50f, cy + s * 0.08f, cx + s * 0.78f, cy + s * 0.60f);
+                c.drawRoundRect(tmpRect, s * 0.12f, s * 0.12f, iconFillPaint);
+                // Main rounded dome backpack body
+                tmpRect.set(cx - s * 0.58f, cy - s * 0.56f, cx + s * 0.58f, cy + s * 0.70f);
+                c.drawRoundRect(tmpRect, s * 0.42f, s * 0.42f, iconFillPaint);
+                // Distinct curved top flap seam + buckle dot
+                Paint seam = new Paint(Paint.ANTI_ALIAS_FLAG);
+                seam.setColor(Color.argb(180, 58, 68, 52));
+                seam.setStyle(Paint.Style.STROKE);
+                seam.setStrokeWidth(Math.max(1.6f, s * 0.08f));
+                tmpRect.set(cx - s * 0.44f, cy - s * 0.24f, cx + s * 0.44f, cy + s * 0.16f);
+                c.drawArc(tmpRect, 0, 180, false, seam);
+                // Front zippered pocket rectangle cut
+                tmpRect.set(cx - s * 0.36f, cy + s * 0.22f, cx + s * 0.36f, cy + s * 0.54f);
+                c.drawRoundRect(tmpRect, s * 0.10f, s * 0.10f, seam);
+                c.drawCircle(cx, cy + s * 0.12f, s * 0.08f, iconCutPaint);
                 break;
             }
             case "arrow_up": drawTinyTri(c, cx, cy, s * 0.72f, 0); break;
@@ -557,8 +747,8 @@ public class TouchOverlayView extends View {
             BtnDef b = buttons.get(i);
             if (useAnalog && b.id.startsWith("dpad_")) continue;
             if (b.isPill) {
-                float hw = b.rPx * 1.6f;
-                float hh = b.rPx * 1.0f;
+                float hw = b.rPx * 1.75f;
+                float hh = b.rPx * 1.08f;
                 if (Math.abs(x - b.cx) <= hw && Math.abs(y - b.cy) <= hh) return b;
             } else {
                 if (dist(x, y, b.cx, b.cy) <= b.rPx * 1.25f) return b;
@@ -580,9 +770,5 @@ public class TouchOverlayView extends View {
 
     private static float dist(float x1, float y1, float x2, float y2) {
         return (float) Math.hypot(x2 - x1, y2 - y1);
-    }
-
-    private float dp(float v) {
-        return v * getResources().getDisplayMetrics().density;
     }
 }

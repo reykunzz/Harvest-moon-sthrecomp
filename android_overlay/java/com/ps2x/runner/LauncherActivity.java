@@ -5,16 +5,25 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -28,6 +37,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Modern native Android pastoral launcher for Harvest Moon: Save the Homeland (SLUS-20251).
+ * Uses real meadow background artwork, frosted-glass pill buttons with custom vector icons,
+ * and DeX-safe bottom inset handling so the footer bar never hides behind the taskbar.
  */
 public class LauncherActivity extends Activity {
 
@@ -36,8 +47,12 @@ public class LauncherActivity extends Activity {
     private GameSettings settings;
     private TextView statusPill;
     private TextView footerLogText;
-    private Button playBtn;
-    private Button importBtn;
+    private View playBtn;
+    private TextView playLabel;
+    private View importBtn;
+    private TextView importLabel;
+    private FrameLayout.LayoutParams footerLp;
+    private LinearLayout mainRow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,52 +71,77 @@ public class LauncherActivity extends Activity {
 
     private View buildUi() {
         FrameLayout root = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{
-                        Color.parseColor("#8CC3D9"),
-                        Color.parseColor("#C7DFB8"),
-                        Color.parseColor("#6E9D57")
-                });
-        root.setBackground(bg);
 
-        // Soft warm sunlight radial wash
-        View glow = new View(this);
-        GradientDrawable glowBg = new GradientDrawable();
-        glowBg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        glowBg.setGradientRadius(dp(420));
-        glowBg.setColors(new int[]{ Color.parseColor("#66FFF3C4"), Color.parseColor("#00FFF3C4") });
-        glow.setBackground(glowBg);
-        root.addView(glow, new FrameLayout.LayoutParams(
+        // 1. Real meadow farmhouse artwork
+        ImageView bgImg = new ImageView(this);
+        bgImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        int bgRes = getResources().getIdentifier("launcher_bg", "drawable", getPackageName());
+        if (bgRes != 0) {
+            bgImg.setImageResource(bgRes);
+        } else {
+            GradientDrawable fallback = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Color.parseColor("#8CC3D9"), Color.parseColor("#C7DFB8"), Color.parseColor("#6E9D57")});
+            bgImg.setBackground(fallback);
+        }
+        root.addView(bgImg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Center content split: left title/info, right primary actions
-        LinearLayout mainRow = new LinearLayout(this);
+        // 2. Soft readability scrim (gentle sage/olive vignette on left & bottom)
+        View scrim = new View(this);
+        GradientDrawable scrimGrad = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{
+                        Color.parseColor("#6B263520"),
+                        Color.parseColor("#24263520"),
+                        Color.parseColor("#18263520")
+                });
+        scrim.setBackground(scrimGrad);
+        root.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 3. Center split layout
+        mainRow = new LinearLayout(this);
         mainRow.setOrientation(LinearLayout.HORIZONTAL);
         mainRow.setGravity(Gravity.CENTER_VERTICAL);
-        mainRow.setPadding(dp(36), dp(22), dp(36), dp(64));
+        mainRow.setPadding(dp(38), dp(22), dp(38), dp(84));
 
-        // Left column
+        // Left column: wheat emblem + title + badges
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
 
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        WheatEmblemView emblem = new WheatEmblemView(this);
+        LinearLayout.LayoutParams embLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        embLp.rightMargin = dp(10);
+        titleRow.addView(emblem, embLp);
+
+        LinearLayout titleStack = new LinearLayout(this);
+        titleStack.setOrientation(LinearLayout.VERTICAL);
+
         TextView overline = new TextView(this);
         overline.setText("HARVEST MOON");
-        overline.setTextSize(12f);
+        overline.setTextSize(12.5f);
         overline.setLetterSpacing(0.18f);
-        overline.setTextColor(Color.parseColor("#F8F6EA"));
+        overline.setTextColor(Color.parseColor("#FFF8E1"));
         overline.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        overline.setShadowLayer(4f, 0f, 1f, Color.parseColor("#55243122"));
-        left.addView(overline);
+        overline.setShadowLayer(6f, 0f, 1.5f, Color.parseColor("#881E2B19"));
+        titleStack.addView(overline);
 
         TextView title = new TextView(this);
         title.setText("Save the Homeland");
         title.setTextSize(34f);
         title.setTextColor(Color.WHITE);
         title.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        title.setShadowLayer(8f, 0f, 2f, Color.parseColor("#6620301C"));
-        left.addView(title);
+        title.setShadowLayer(10f, 0f, 2.5f, Color.parseColor("#991E2B19"));
+        titleStack.addView(title);
+
+        titleRow.addView(titleStack);
+        left.addView(titleRow);
 
         // Badges row: SLUS-20251 + Dev-recomp: Reykhalifa
         LinearLayout badgeRow = new LinearLayout(this);
@@ -109,83 +149,130 @@ public class LauncherActivity extends Activity {
         badgeRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        brLp.topMargin = dp(8);
+        brLp.topMargin = dp(10);
+        brLp.leftMargin = dp(4);
 
-        TextView idBadge = makePillText("SLUS-20251", "#CCE8E3CF", "#3A492F");
-        badgeRow.addView(idBadge);
+        badgeRow.addView(makePillText("SLUS-20251", "#DBEFEAD8", "#34422B", "#AAFFFFFF"));
 
-        TextView devBadge = makePillText("Dev-recomp: Reykhalifa", "#B5243122", "#F4F6EC");
+        TextView devBadge = makePillText("Dev-recomp: Reykhalifa", "#C422301E", "#F5F7EC", "#55FFFFFF");
         LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         devLp.leftMargin = dp(8);
         badgeRow.addView(devBadge, devLp);
         left.addView(badgeRow, brLp);
 
-        statusPill = makePillText("", "#9E243122", "#EAF4DE");
+        statusPill = makePillText("", "#BA202D1C", "#EAF4DE", "#4DFFFFFF");
         LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         spLp.topMargin = dp(10);
+        spLp.leftMargin = dp(4);
         left.addView(statusPill, spLp);
 
-        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f);
-        mainRow.addView(left, leftLp);
+        mainRow.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
 
-        // Right column: frosted action buttons
+        // Right column: frosted pill buttons with crisp vector icons (NO EMOJIS)
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.CENTER);
 
-        playBtn = makePillButton("▶  MAINKAN", "#EE548844", Color.WHITE, null);
-        playBtn.setTextSize(15f);
-        playBtn.setOnClickListener(v -> startGame());
-        right.addView(playBtn, new LinearLayout.LayoutParams(dp(210), dp(48)));
+        LinearLayout playContainer = makeFrostedActionButton(
+                "play", "MAINKAN",
+                new int[]{Color.parseColor("#EC649950"), Color.parseColor("#E64A7A3A")},
+                Color.WHITE, "#88E6F7DC", 15.5f, v -> startGame());
+        playBtn = playContainer;
+        playLabel = (TextView) playContainer.getTag();
+        playContainer.setElevation(dp(6));
+        right.addView(playContainer, new LinearLayout.LayoutParams(dp(220), dp(50)));
 
-        Button settingsBtn = makePillButton("Pengaturan", "#CCEEF1E4", Color.parseColor("#2B3B24"), "#66FFFFFF");
-        settingsBtn.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(210), dp(42));
+        LinearLayout settingsContainer = makeFrostedActionButton(
+                "gear", "Pengaturan",
+                new int[]{Color.parseColor("#DDF9F6EE"), Color.parseColor("#CFE6E8DA")},
+                Color.parseColor("#2A3823"), "#BBFFFFFF", 13.5f,
+                v -> startActivity(new Intent(this, SettingsActivity.class)));
+        settingsContainer.setElevation(dp(4));
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(220), dp(44));
         sbLp.topMargin = dp(10);
-        right.addView(settingsBtn, sbLp);
+        right.addView(settingsContainer, sbLp);
 
-        importBtn = makePillButton("Impor ISO / BIN", "#BBE6EADF", Color.parseColor("#2B3B24"), "#66FFFFFF");
-        importBtn.setOnClickListener(v -> pickDisc());
-        LinearLayout.LayoutParams ibLp = new LinearLayout.LayoutParams(dp(210), dp(42));
+        LinearLayout importContainer = makeFrostedActionButton(
+                "download", "Impor ISO / BIN",
+                new int[]{Color.parseColor("#CCF3F1E8"), Color.parseColor("#C0DFE2D4")},
+                Color.parseColor("#2A3823"), "#AAFFFFFF", 13.5f, v -> pickDisc());
+        importBtn = importContainer;
+        importLabel = (TextView) importContainer.getTag();
+        importContainer.setElevation(dp(4));
+        LinearLayout.LayoutParams ibLp = new LinearLayout.LayoutParams(dp(220), dp(44));
         ibLp.topMargin = dp(10);
-        right.addView(importBtn, ibLp);
+        right.addView(importContainer, ibLp);
 
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f);
-        mainRow.addView(right, rightLp);
-
+        mainRow.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.85f));
         root.addView(mainRow, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Bottom sleek diagnostic bar with SALIN LOG
+        // 4. Bottom frosted status bar (DeX-safe margin)
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
         footer.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable fbg = new GradientDrawable();
-        fbg.setColor(Color.parseColor("#CCF1EBD8"));
-        fbg.setCornerRadius(dp(18));
-        fbg.setStroke(dp(1), Color.parseColor("#88FFFFFF"));
+        GradientDrawable fbg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#E8F6F1E2"), Color.parseColor("#DCEAE3CE")});
+        fbg.setCornerRadius(dp(20));
+        fbg.setStroke(dp(1), Color.parseColor("#CCFFFFFF"));
         footer.setBackground(fbg);
-        footer.setPadding(dp(14), dp(6), dp(8), dp(6));
+        footer.setElevation(dp(5));
+        footer.setPadding(dp(16), dp(6), dp(8), dp(6));
 
         footerLogText = new TextView(this);
-        footerLogText.setTextColor(Color.parseColor("#35422D"));
-        footerLogText.setTextSize(10.5f);
+        footerLogText.setTextColor(Color.parseColor("#313F29"));
+        footerLogText.setTextSize(11f);
         footerLogText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         footer.addView(footerLogText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button copyLogBtn = makePillButton("SALIN LOG", "#E6548844", Color.WHITE, null);
-        copyLogBtn.setTextSize(10f);
+        Button copyLogBtn = new Button(this);
+        copyLogBtn.setText("SALIN LOG");
+        copyLogBtn.setAllCaps(false);
+        copyLogBtn.setTextColor(Color.WHITE);
+        copyLogBtn.setTextSize(10.5f);
+        copyLogBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        GradientDrawable cbg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#F062964E"), Color.parseColor("#EA4A7A3A")});
+        cbg.setCornerRadius(dp(14));
+        copyLogBtn.setBackground(cbg);
+        copyLogBtn.setPadding(dp(14), 0, dp(14), 0);
         copyLogBtn.setOnClickListener(v -> copyBootLog());
         footer.addView(copyLogBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)));
 
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+        footerLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        flp.setMargins(dp(24), 0, dp(24), dp(14));
-        root.addView(footer, flp);
+        footerLp.setMargins(dp(28), 0, dp(28), dp(52));
+        root.addView(footer, footerLp);
+
+        // Adjust bottom margin dynamically for navigation bar / Samsung DeX taskbar
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottomInset = insets.getSystemWindowInsetBottom();
+            int safeBottom = Math.max(dp(18), bottomInset + dp(10));
+            // On Samsung DeX, taskbar can still overlap when immersive inset reports 0
+            if (isDexMode() && bottomInset == 0) {
+                safeBottom = dp(58);
+            }
+            footerLp.bottomMargin = safeBottom;
+            footer.setLayoutParams(footerLp);
+            mainRow.setPadding(dp(38), dp(22), dp(38), safeBottom + dp(56));
+            return insets;
+        });
 
         return root;
+    }
+
+    private boolean isDexMode() {
+        try {
+            Object cfg = getResources().getConfiguration();
+            String s = cfg.toString();
+            return s.contains("dex") || s.contains("dMode=1") || getResources().getDisplayMetrics().widthPixels >= 1900 && getResources().getDisplayMetrics().density <= 1.6f;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void refreshState() {
@@ -199,6 +286,7 @@ public class LauncherActivity extends Activity {
                 + " • " + settings.getAspectMode());
         playBtn.setEnabled(ready);
         playBtn.setAlpha(ready ? 1f : 0.55f);
+        playLabel.setText("MAINKAN");
 
         File logFile = new File(GameSettings.getGameFilesDir(this), "hm_sth_boot.log");
         footerLogText.setText("Dev-recomp: Reykhalifa  •  Log: " + (logFile.exists() ? (logFile.length() / 1024 + " KB") : "Belum ada"));
@@ -223,18 +311,19 @@ public class LauncherActivity extends Activity {
             Uri uri = data.getData();
             if (uri == null) return;
             importBtn.setEnabled(false);
-            importBtn.setText("Mengimpor...");
+            importLabel.setText("Mengimpor...");
             Executors.newSingleThreadExecutor().execute(() -> {
                 String err = null;
                 try {
-                    DiscImporter.importDisc(this, uri, (pct, msg) -> runOnUiThread(() -> importBtn.setText(pct + "%")));
+                    DiscImporter.importDisc(this, uri, (pct, msg) ->
+                            runOnUiThread(() -> importLabel.setText(pct + "%")));
                 } catch (Exception e) {
                     err = e.getMessage();
                 }
                 final String finalErr = err;
                 runOnUiThread(() -> {
                     importBtn.setEnabled(true);
-                    importBtn.setText("Impor ISO / BIN");
+                    importLabel.setText("Impor ISO / BIN");
                     if (finalErr != null) {
                         Toast.makeText(this, "Gagal impor: " + finalErr, Toast.LENGTH_LONG).show();
                     } else {
@@ -271,7 +360,7 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private TextView makePillText(String text, String bgHex, String fgHex) {
+    private TextView makePillText(String text, String bgHex, String fgHex, String strokeHex) {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextSize(10.5f);
@@ -280,25 +369,40 @@ public class LauncherActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.parseColor(bgHex));
         bg.setCornerRadius(dp(14));
+        if (strokeHex != null) bg.setStroke(dp(1), Color.parseColor(strokeHex));
         tv.setBackground(bg);
-        tv.setPadding(dp(10), dp(4), dp(10), dp(4));
+        tv.setPadding(dp(11), dp(4), dp(11), dp(4));
         return tv;
     }
 
-    private Button makePillButton(String text, String bgHex, int fgColor, String strokeHex) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(fgColor);
-        b.setTextSize(13f);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor(bgHex));
-        bg.setCornerRadius(dp(24));
-        if (strokeHex != null) bg.setStroke(dp(1), Color.parseColor(strokeHex));
-        b.setBackground(bg);
-        b.setPadding(dp(16), 0, dp(16), 0);
-        return b;
+    private LinearLayout makeFrostedActionButton(String iconType, String label, int[] colors, int fgColor,
+                                                 String strokeHex, float textSp, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
+        bg.setCornerRadius(dp(26));
+        bg.setStroke(dp(1), Color.parseColor(strokeHex));
+        row.setBackground(bg);
+
+        SmallVectorIcon icon = new SmallVectorIcon(this, iconType, fgColor);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        ilp.rightMargin = dp(9);
+        row.addView(icon, ilp);
+
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(fgColor);
+        tv.setTextSize(textSp);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        row.addView(tv);
+        row.setTag(tv);
+
+        row.setOnClickListener(onClick);
+        return row;
     }
 
     private void applyImmersiveMode() {
@@ -313,5 +417,112 @@ public class LauncherActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** Crisp golden wheat/leaf emblem drawn natively in Canvas. */
+    private static final class WheatEmblemView extends View {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path p = new Path();
+
+        WheatEmblemView(Context c) {
+            super(c);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            // Subtle shadow
+            fill.setColor(Color.parseColor("#55202D18"));
+            c.drawCircle(w * 0.50f, h * 0.52f, w * 0.36f, fill);
+
+            // Warm gold stem
+            stroke.setShader(new LinearGradient(0, h, w, 0,
+                    Color.parseColor("#D49B38"), Color.parseColor("#FBE28A"), Shader.TileMode.CLAMP));
+            stroke.setStrokeWidth(w * 0.065f);
+            c.drawLine(w * 0.18f, h * 0.86f, w * 0.78f, h * 0.22f, stroke);
+
+            // Golden leaves along stem
+            fill.setShader(new LinearGradient(0, h, w, 0,
+                    Color.parseColor("#D8A03C"), Color.parseColor("#FCE694"), Shader.TileMode.CLAMP));
+            drawLeaf(c, w * 0.34f, h * 0.70f, w * 0.19f, -65f);
+            drawLeaf(c, w * 0.42f, h * 0.62f, w * 0.18f, 15f);
+            drawLeaf(c, w * 0.51f, h * 0.51f, w * 0.19f, -65f);
+            drawLeaf(c, w * 0.59f, h * 0.43f, w * 0.18f, 15f);
+            drawLeaf(c, w * 0.68f, h * 0.32f, w * 0.18f, -65f);
+            drawLeaf(c, w * 0.77f, h * 0.23f, w * 0.17f, -25f);
+        }
+
+        private void drawLeaf(Canvas c, float x, float y, float len, float deg) {
+            c.save();
+            c.translate(x, y);
+            c.rotate(deg);
+            p.reset();
+            p.moveTo(0, 0);
+            p.quadTo(len * 0.45f, -len * 0.42f, len, 0);
+            p.quadTo(len * 0.45f, len * 0.42f, 0, 0);
+            c.drawPath(p, fill);
+            c.restore();
+        }
+    }
+
+    /** Crisp vector icons for Play, Settings Gear, and Download/Import ISO (no emojis). */
+    private static final class SmallVectorIcon extends View {
+        private final String type;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path p = new Path();
+
+        SmallVectorIcon(Context c, String type, int color) {
+            super(c);
+            this.type = type;
+            fill.setColor(color);
+            fill.setStyle(Paint.Style.FILL);
+            stroke.setColor(color);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float cx = w * 0.5f, cy = h * 0.5f;
+            stroke.setStrokeWidth(Math.max(2f, w * 0.10f));
+            if ("play".equals(type)) {
+                p.reset();
+                p.moveTo(w * 0.24f, h * 0.14f);
+                p.lineTo(w * 0.86f, h * 0.50f);
+                p.lineTo(w * 0.24f, h * 0.86f);
+                p.close();
+                c.drawPath(p, fill);
+            } else if ("gear".equals(type)) {
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4.0;
+                    float x1 = (float) (cx + Math.cos(a) * w * 0.28f);
+                    float y1 = (float) (cy + Math.sin(a) * h * 0.28f);
+                    float x2 = (float) (cx + Math.cos(a) * w * 0.43f);
+                    float y2 = (float) (cy + Math.sin(a) * h * 0.43f);
+                    c.drawLine(x1, y1, x2, y2, stroke);
+                }
+                stroke.setStrokeWidth(Math.max(2.2f, w * 0.14f));
+                c.drawCircle(cx, cy, w * 0.24f, stroke);
+            } else if ("download".equals(type)) {
+                c.drawLine(cx, h * 0.14f, cx, h * 0.64f, stroke);
+                p.reset();
+                p.moveTo(w * 0.28f, h * 0.44f);
+                p.lineTo(cx, h * 0.66f);
+                p.lineTo(w * 0.72f, h * 0.44f);
+                c.drawPath(p, stroke);
+                p.reset();
+                p.moveTo(w * 0.18f, h * 0.66f);
+                p.lineTo(w * 0.18f, h * 0.84f);
+                p.lineTo(w * 0.82f, h * 0.84f);
+                p.lineTo(w * 0.82f, h * 0.66f);
+                c.drawPath(p, stroke);
+            }
+        }
     }
 }
