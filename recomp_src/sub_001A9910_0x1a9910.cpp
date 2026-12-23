@@ -2887,6 +2887,14 @@ label_1a9f3c:
     // 0x1a9f3c: 0x93828a9c  lbu         $v0, -0x7564($gp)
     ctx->pc = 0x1a9f3cu;
     SET_GPR_ZE32(ctx, 2, (uint8_t)READ8(ADD32(GPR_U32(ctx, 28), 4294937244)));
+    {
+        uint32_t btn_skip = READ32(0x26f520u + 0x18u);
+        if ((btn_skip & 0x800u) != 0u && GPR_U32(ctx, 2) == 0u) {
+            fprintf(stderr, "[HM_S22_SKIP] forcing flag=1 on START!\n");
+            fflush(stderr);
+            SET_GPR_ZE32(ctx, 2, 1u);
+        }
+    }
 label_1a9f40:
     // 0x1a9f40: 0x10400020  beqz        $v0, . + 4 + (0x20 << 2)
 label_1a9f44:
