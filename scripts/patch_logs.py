@@ -32,7 +32,7 @@ def patch_gs_prim_sample():
     if gs.exists():
         s = gs.read_text(encoding="utf-8")
         old = "if (primitiveIndex < 64u)"
-        new = "if (primitiveIndex < 5u || (primitiveIndex % 20000u) == 0u)"
+        new = "if (primitiveIndex < 3u || (primitiveIndex % 200000u) == 0u)"
         if old in s:
             gs.write_text(s.replace(old, new, 1), encoding="utf-8")
             print("[patch_logs] patched HM_GS_PRIM_SAMPLE")
@@ -184,3 +184,77 @@ def patch_xray_v1():
     gs.write_text(s, encoding="utf-8")
 
 patch_xray_v1()
+
+
+# HM_REJECT_V1
+def patch_reject_v1():
+    from pathlib import Path
+    gs = Path("PS2Recomp/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp")
+    if not gs.exists():
+        return
+    s = gs.read_text(encoding="utf-8")
+    if "HM_REJECT" in s:
+        return
+
+    # Deklarasi counter global atomic (aman untuk multi-thread rasterizer)
+    inc_anchor = "void GSCpuBackend::WriteSpanFor"
+    decl = (
+        "#include <atomic>\n"
+        "namespace { "
+        "std::atomic<uint64_t> g_hm_rej_sc{0}, g_hm_rej_a{0}, g_hm_rej_date{0}, g_hm_rej_z{0}, g_hm_rej_ok{0}; "
+        "inline void hm_rej_tick() { "
+        "uint64_t tot = g_hm_rej_sc.load(std::memory_order_relaxed) + g_hm_rej_a.load(std::memory_order_relaxed) "
+        "+ g_hm_rej_date.load(std::memory_order_relaxed) + g_hm_rej_z.load(std::memory_order_relaxed) "
+        "+ g_hm_rej_ok.load(std::memory_order_relaxed); "
+        "if (tot > 0 && (tot % 2000000ull) == 0ull) { "
+        'std::cout << "[HM_REJECT] tot=" << tot '
+        '<< " sc=" << g_hm_rej_sc.load(std::memory_order_relaxed) '
+        '<< " alpha=" << g_hm_rej_a.load(std::memory_order_relaxed) '
+        '<< " date=" << g_hm_rej_date.load(std::memory_order_relaxed) '
+        '<< " z=" << g_hm_rej_z.load(std::memory_order_relaxed) '
+        '<< " ok=" << g_hm_rej_ok.load(std::memory_order_relaxed) << std::endl; '
+        "} }\n}\n"
+    )
+    top_anchor = "template <uint32_t FramePsm, uint32_t DepthPsm>\nuint32_t GSCpuBackend::WriteSpanFor("
+    if top_anchor in s:
+        s = s.replace(top_anchor, decl + top_anchor, 1)
+    else:
+        print("[patch_logs] WARN: WriteSpanFor header not found")
+        return
+
+    # 1. Scissor & Alpha Test
+    t_mask = "        mask[i] = inside ? static_cast<uint8_t>((writeMask.writeRgb ? 1u : 0u) | (writeMask.writeAlpha ? 2u : 0u) | (writeMask.writeDepth ? 4u : 0u)) : 0u;"
+    r_mask = (
+        t_mask + "\n"
+        "        if (!inside) { g_hm_rej_sc.fetch_add(1, std::memory_order_relaxed); hm_rej_tick(); }\n"
+        "        else if (mask[i] == 0u) { g_hm_rej_a.fetch_add(1, std::memory_order_relaxed); hm_rej_tick(); }"
+    )
+    if t_mask in s:
+        s = s.replace(t_mask, r_mask, 1)
+
+    # 2. Destination Alpha Test
+    t_date = "        if (!passesDestinationAlphaTest(ctx.test, static_cast<uint8_t>(fpsm), rawFramebufferPixel))\n            continue;"
+    r_date = "        if (!passesDestinationAlphaTest(ctx.test, static_cast<uint8_t>(fpsm), rawFramebufferPixel)) { g_hm_rej_date.fetch_add(1, std::memory_order_relaxed); hm_rej_tick(); continue; }"
+    if t_date in s:
+        s = s.replace(t_date, r_date, 1)
+
+    # 3. Z-Test
+    t_z = "        if (!zpass)\n            continue;"
+    r_z = "        if (!zpass) { g_hm_rej_z.fetch_add(1, std::memory_order_relaxed); hm_rej_tick(); continue; }"
+    if t_z in s:
+        s = s.replace(t_z, r_z, 1)
+
+    # 4. Written OK
+    t_ok = "        ++written;\n    }\n    if (written > 0u)"
+    r_ok = "        ++written;\n        g_hm_rej_ok.fetch_add(1, std::memory_order_relaxed); hm_rej_tick();\n    }\n    if (written > 0u)"
+    if t_ok in s:
+        s = s.replace(t_ok, r_ok, 1)
+    else:
+        t_ok2 = "        ++written;\n    }\n    return written;"
+        if t_ok2 in s:
+            s = s.replace(t_ok2, "        ++written;\n        g_hm_rej_ok.fetch_add(1, std::memory_order_relaxed); hm_rej_tick();\n    }\n    return written;", 1)
+
+    gs.write_text(s, encoding="utf-8")
+    print("[patch_logs] patched HM_REJECT_V1")
+
+patch_reject_v1()
