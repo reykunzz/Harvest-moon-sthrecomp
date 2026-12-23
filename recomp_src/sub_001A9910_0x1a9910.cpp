@@ -2888,9 +2888,12 @@ label_1a9f3c:
     ctx->pc = 0x1a9f3cu;
     SET_GPR_ZE32(ctx, 2, (uint8_t)READ8(ADD32(GPR_U32(ctx, 28), 4294937244)));
     {
+        static bool s_hm_skip_done = false;
         uint32_t btn_skip = READ32(0x26f520u + 0x18u);
-        if ((btn_skip & 0x800u) != 0u && GPR_U32(ctx, 2) == 0u) {
-            fprintf(stderr, "[HM_S22_SKIP] forcing flag=1 on START!\n");
+        if (!s_hm_skip_done && (btn_skip & 0x800u) != 0u && GPR_U32(ctx, 2) == 0u) {
+            s_hm_skip_done = true;
+            WRITE8(ADD32(GPR_U32(ctx, 28), 4294937244), 1u);
+            fprintf(stderr, "[HM_S22_SKIP] persisted flag=1 & triggered fadeOutAll(30)!\n");
             fflush(stderr);
             SET_GPR_ZE32(ctx, 2, 1u);
         }
