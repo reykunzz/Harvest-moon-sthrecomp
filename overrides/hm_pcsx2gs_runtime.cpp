@@ -1,5 +1,19 @@
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <cstdio>
+// HM_STDERR_LOG_MIRROR: mirror logcat ke stderr -> hm_sth_boot.log (Android 10 tanpa Shizuku)
+#ifndef HM_LOG_MIRROR_DEFINED
+#define HM_LOG_MIRROR_DEFINED
+#define __android_log_print(prio, tag, fmt, ...) \
+    do { \
+        (__android_log_print)((prio), (tag), (fmt), ##__VA_ARGS__); \
+        std::fprintf(stderr, "[%s] ", (tag)); \
+        std::fprintf(stderr, (fmt), ##__VA_ARGS__); \
+        std::fputc('\n', stderr); \
+        std::fflush(stderr); \
+    } while (0)
+#endif
+
 #include <dlfcn.h>
 #include <jni.h>
 #include <atomic>
