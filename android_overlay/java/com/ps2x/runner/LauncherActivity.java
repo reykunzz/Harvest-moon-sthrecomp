@@ -227,7 +227,7 @@ public class LauncherActivity extends Activity {
             Executors.newSingleThreadExecutor().execute(() -> {
                 String err = null;
                 try {
-                    DiscImporter.importFromUri(this, uri, msg -> runOnUiThread(() -> importBtn.setText(msg)));
+                    DiscImporter.importDisc(this, uri, (pct, msg) -> runOnUiThread(() -> importBtn.setText(pct + "%")));
                 } catch (Exception e) {
                     err = e.getMessage();
                 }
