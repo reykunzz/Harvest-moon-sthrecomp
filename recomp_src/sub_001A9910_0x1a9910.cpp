@@ -470,15 +470,9 @@ void sub_001A9910_0x1a9910(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
 label_1a9910:
     s_s22_log = ((s_s22_cnt++ % 120u) == 0u);
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] call=%u flag=%u gp77cc=0x%x\n",
-                s_s22_cnt - 1,
-                (unsigned)(uint8_t)READ8(ADD32(GPR_U32(ctx, 28), 4294937244)),
-                (unsigned)(uint16_t)READ16(ADD32(GPR_U32(ctx, 28), 4294936628)));
         fflush(stderr);
     }
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] call=%u flag=%u gp77cc=0x%x\n",
-                (unsigned)(uint16_t)READ16(ADD32(GPR_U32(ctx, 28), 4294936628)));
         fflush(stderr);
     }
     // 0x1a9910: 0x27bdffd0  addiu       $sp, $sp, -0x30
@@ -544,11 +538,9 @@ label_1a993c:
     ctx->pc = 0x1A9940u;
 label_1a9940:
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] func_167620=%u\n", GPR_U32(ctx, 2));
         fflush(stderr);
     }
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] func_167620=%u\n", GPR_U32(ctx, 2));
         fflush(stderr);
     }
     // 0x1a9940: 0x144001a2  bnez        $v0, . + 4 + (0x1A2 << 2)
@@ -586,11 +578,9 @@ label_1a9950:
     ctx->pc = 0x1A9954u;
 label_1a9954:
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] func_219750(3)=%u\n", GPR_U32(ctx, 2));
         fflush(stderr);
     }
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] func_219750(3)=%u\n", GPR_U32(ctx, 2));
         fflush(stderr);
     }
     // 0x1a9954: 0x1440019d  bnez        $v0, . + 4 + (0x19D << 2)
@@ -1257,11 +1247,9 @@ label_1a9b40:
     ctx->pc = 0x1A9B44u;
 label_1a9b44:
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] branch=lower_1a9b44\n");
         fflush(stderr);
     }
     if (s_s22_log) {
-        fprintf(stderr, "[HM_S22] branch=lower_1a9b44\n");
         fflush(stderr);
     }
     // 0x1a9b44: 0x3c010083  lui         $at, 0x83
@@ -1394,6 +1382,22 @@ label_1a9b98:
     }
     ctx->pc = 0x1A9B9Cu;
 label_1a9b9c:
+    {
+        static uint32_t s_cnt = 0;
+        static uint32_t s_last_key = 0xFFFFFFFFu;
+        uint32_t gp = GPR_U32(ctx, 28);
+        uint32_t btn = READ32(0x26f520u + 0x18u);
+        uint32_t start = GPR_U32(ctx, 2);
+        uint16_t id = READ16(ADD32(gp, 4294936620));
+        uint8_t flg = READ8(ADD32(gp, 4294937244));
+        uint32_t key = (btn << 16) ^ (start << 8) ^ id ^ (flg << 4);
+        if (key != s_last_key || (s_cnt % 180u) == 0u) {
+            s_last_key = key;
+            fprintf(stderr, "[HM_S22_CHK] n=%u btn=0x%x start=0x%x id=%u flag=%u\n", s_cnt, btn, start, id, flg);
+            fflush(stderr);
+        }
+        s_cnt++;
+    }
     // 0x1a9b9c: 0x10400109  beqz        $v0, . + 4 + (0x109 << 2)
 label_1a9ba0:
     if (ctx->pc == 0x1A9BA0u) {
