@@ -15,6 +15,9 @@
 #endif
 
 #include <dlfcn.h>
+#include <signal.h>
+#include <ucontext.h>
+#include <unistd.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
@@ -83,6 +86,66 @@ std::atomic<uint32_t> g_surface_h{0};
 std::atomic<bool> g_open_failed{false};
 std::atomic<bool> g_skip_logged{false};
 } // namespace
+
+static struct sigaction g_old_sa_segv{};
+static struct sigaction g_old_sa_abrt{};
+static struct sigaction g_old_sa_bus{};
+static struct sigaction g_old_sa_ill{};
+static std::atomic<bool> g_crash_installed{false};
+
+static void hm_log_addr(const char *label, void *addr) {
+    Dl_info info{};
+    if (addr && dladdr(addr, &info) && info.dli_fname) {
+        const uintptr_t off = reinterpret_cast<uintptr_t>(addr) - reinterpret_cast<uintptr_t>(info.dli_fbase);
+        std::fprintf(stderr, "[FATAL-DETAIL] %s=%p (%s+0x%lx %s)\n",
+                     label, addr, info.dli_fname,
+                     static_cast<unsigned long>(off),
+                     info.dli_sname ? info.dli_sname : "?");
+    } else {
+        std::fprintf(stderr, "[FATAL-DETAIL] %s=%p (unknown)\n", label, addr);
+    }
+}
+
+static void hm_crash_handler(int sig, siginfo_t *si, void *ucv) {
+    std::fprintf(stderr, "\n[FATAL-DETAIL] sig=%d code=%d si_addr=%p\n",
+                 sig, si ? si->si_code : -1, si ? si->si_addr : nullptr);
+#if defined(__aarch64__)
+    if (ucv) {
+        auto *uc = static_cast<ucontext_t *>(ucv);
+        void *pc = reinterpret_cast<void *>(uc->uc_mcontext.pc);
+        void *lr = reinterpret_cast<void *>(uc->uc_mcontext.regs[30]);
+        hm_log_addr("pc", pc);
+        hm_log_addr("lr", lr);
+    }
+#endif
+    std::fflush(stderr);
+    const struct sigaction *old =
+        sig == SIGSEGV ? &g_old_sa_segv :
+        sig == SIGABRT ? &g_old_sa_abrt :
+        sig == SIGBUS  ? &g_old_sa_bus  : &g_old_sa_ill;
+    if (old->sa_flags & SA_SIGINFO) {
+        if (old->sa_sigaction) old->sa_sigaction(sig, si, ucv);
+    } else if (old->sa_handler && old->sa_handler != SIG_DFL && old->sa_handler != SIG_IGN) {
+        old->sa_handler(sig);
+    } else {
+        signal(sig, SIG_DFL);
+        raise(sig);
+    }
+}
+
+static void hm_install_crash_handler() {
+    if (g_crash_installed.exchange(true)) return;
+    struct sigaction sa{};
+    sa.sa_sigaction = hm_crash_handler;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, &g_old_sa_segv);
+    sigaction(SIGABRT, &sa, &g_old_sa_abrt);
+    sigaction(SIGBUS,  &sa, &g_old_sa_bus);
+    sigaction(SIGILL,  &sa, &g_old_sa_ill);
+}
+
+
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_ps2x_runner_GameActivity_nativeSetVkSurface(JNIEnv *env, jclass, jobject surface, jint width, jint height) {
@@ -179,6 +242,7 @@ extern "C" bool hm_pcsx2gs_try_open(void *nativeWindow, uint32_t width, uint32_t
                         nativeWindow, width, height, p.scale, p.stretch, p.resources);
 
     if (g_api->open(&p) != 0) {
+        hm_install_crash_handler();
         g_active.store(true, std::memory_order_release);
         __android_log_print(ANDROID_LOG_INFO, "hm-vk", "libpcsx2gs.so ACTIVE (GPU rendering ON!)");
         return true;
@@ -190,6 +254,7 @@ extern "C" bool hm_pcsx2gs_try_open(void *nativeWindow, uint32_t width, uint32_t
 }
 
 extern "C" void hm_pcsx2gs_gif(const uint8_t *data, uint32_t sizeBytes) {
+    std::lock_guard<std::mutex> lk(g_mtx);
     if (!g_active.load(std::memory_order_acquire) || !g_api || !g_api->gif || !data) return;
     const uint32_t qwc = sizeBytes / 16u;
     if (qwc == 0u) return;
@@ -211,6 +276,7 @@ extern "C" void hm_pcsx2gs_gif(const uint8_t *data, uint32_t sizeBytes) {
 
 extern "C" void hm_pcsx2gs_vsync(uint64_t pmode, uint64_t dispfb1, uint64_t display1,
                                  uint64_t dispfb2, uint64_t display2, uint64_t csr) {
+    std::lock_guard<std::mutex> lk(g_mtx);
     if (!g_active.load(std::memory_order_acquire) || !g_api || !g_api->vsync) return;
     HmPcsx2GsPrivRegs r{};
     r.regset1[0] = pmode;
@@ -229,6 +295,7 @@ extern "C" void hm_pcsx2gs_vsync(uint64_t pmode, uint64_t dispfb1, uint64_t disp
 }
 
 extern "C" void hm_pcsx2gs_reset() {
+    std::lock_guard<std::mutex> lk(g_mtx);
     if (!g_active.load(std::memory_order_acquire) || !g_api || !g_api->reset) return;
     g_api->reset();
 }
