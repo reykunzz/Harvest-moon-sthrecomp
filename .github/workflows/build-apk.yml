@@ -36,15 +36,16 @@ jobs:
             "build-tools;34.0.0" \
             "cmake;3.22.1" || true
 
+      - name: Clone PS2Recomp
+        run: |
+          git clone --recurse-submodules --depth 1 https://github.com/ran-j/PS2Recomp.git PS2Recomp
+
       - name: Cache FetchContent (_deps/raylib)
         uses: actions/cache@v4
         with:
           path: PS2Recomp/android/app/.cxx/RelWithDebInfo/*/arm64-v8a/_deps
           key: android-arm64-fetchcontent-deps-v1
 
-      - name: Clone PS2Recomp
-        run: |
-          git clone --recurse-submodules --depth 1 https://github.com/ran-j/PS2Recomp.git PS2Recomp
 
       - name: Copy recompiled sources, overlay & patch main.cpp
         run: |
