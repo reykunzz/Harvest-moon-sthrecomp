@@ -419,51 +419,88 @@ public class LauncherActivity extends Activity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    /** Crisp golden wheat/leaf emblem drawn natively in Canvas. */
+    /** Crisp golden wheat/padi badge emblem drawn natively in Canvas. */
     private static final class WheatEmblemView extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stem = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path p = new Path();
 
         WheatEmblemView(Context c) {
             super(c);
-            stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeCap(Paint.Cap.ROUND);
+            outline.setStyle(Paint.Style.STROKE);
+            outline.setStrokeJoin(Paint.Join.ROUND);
+            outline.setStrokeCap(Paint.Cap.ROUND);
+            stem.setStyle(Paint.Style.STROKE);
+            stem.setStrokeCap(Paint.Cap.ROUND);
         }
 
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
-            // Subtle shadow
-            fill.setColor(Color.parseColor("#55202D18"));
-            c.drawCircle(w * 0.50f, h * 0.52f, w * 0.36f, fill);
+            float cx = w * 0.5f, cy = h * 0.5f;
 
-            // Warm gold stem
-            stroke.setShader(new LinearGradient(0, h, w, 0,
-                    Color.parseColor("#D49B38"), Color.parseColor("#FBE28A"), Shader.TileMode.CLAMP));
-            stroke.setStrokeWidth(w * 0.065f);
-            c.drawLine(w * 0.18f, h * 0.86f, w * 0.78f, h * 0.22f, stroke);
+            // Soft olive badge disc so golden wheat always reads clearly over bright sky
+            fill.setShader(new LinearGradient(0, 0, 0, h,
+                    Color.parseColor("#993A4D2F"), Color.parseColor("#B3273620"), Shader.TileMode.CLAMP));
+            c.drawCircle(cx, cy, w * 0.46f, fill);
+            fill.setShader(null);
 
-            // Golden leaves along stem
-            fill.setShader(new LinearGradient(0, h, w, 0,
-                    Color.parseColor("#D8A03C"), Color.parseColor("#FCE694"), Shader.TileMode.CLAMP));
-            drawLeaf(c, w * 0.34f, h * 0.70f, w * 0.19f, -65f);
-            drawLeaf(c, w * 0.42f, h * 0.62f, w * 0.18f, 15f);
-            drawLeaf(c, w * 0.51f, h * 0.51f, w * 0.19f, -65f);
-            drawLeaf(c, w * 0.59f, h * 0.43f, w * 0.18f, 15f);
-            drawLeaf(c, w * 0.68f, h * 0.32f, w * 0.18f, -65f);
-            drawLeaf(c, w * 0.77f, h * 0.23f, w * 0.17f, -25f);
+            outline.setColor(Color.parseColor("#AAFFF6DC"));
+            outline.setStrokeWidth(Math.max(1.5f, w * 0.032f));
+            c.drawCircle(cx, cy, w * 0.46f, outline);
+
+            // Graceful curved wheat stalk (center vertical-diagonal arc)
+            p.reset();
+            p.moveTo(w * 0.34f, h * 0.80f);
+            p.quadTo(w * 0.48f, h * 0.52f, w * 0.64f, h * 0.24f);
+            stem.setShader(null);
+            stem.setColor(Color.parseColor("#6E4B15"));
+            stem.setStrokeWidth(w * 0.095f);
+            c.drawPath(p, stem);
+            stem.setColor(Color.parseColor("#F5C954"));
+            stem.setStrokeWidth(w * 0.052f);
+            c.drawPath(p, stem);
+
+            // Plump paired golden wheat grains + top crown grain
+            Shader grainGrad = new LinearGradient(w * 0.25f, h * 0.80f, w * 0.75f, h * 0.15f,
+                    Color.parseColor("#E3A634"), Color.parseColor("#FFE891"), Shader.TileMode.CLAMP);
+            fill.setShader(grainGrad);
+            outline.setColor(Color.parseColor("#6E4B15"));
+            outline.setStrokeWidth(Math.max(1.2f, w * 0.026f));
+
+            // Left-side grains
+            drawGrain(c, w * 0.42f, h * 0.64f, w * 0.23f, w * 0.105f, -122f);
+            drawGrain(c, w * 0.49f, h * 0.50f, w * 0.22f, w * 0.10f, -118f);
+            drawGrain(c, w * 0.56f, h * 0.36f, w * 0.20f, w * 0.092f, -112f);
+
+            // Right-side grains
+            drawGrain(c, w * 0.46f, h * 0.62f, w * 0.23f, w * 0.105f, -12f);
+            drawGrain(c, w * 0.53f, h * 0.48f, w * 0.22f, w * 0.10f, -10f);
+            drawGrain(c, w * 0.60f, h * 0.34f, w * 0.19f, w * 0.088f, -5f);
+
+            // Top crown grain
+            drawGrain(c, w * 0.63f, h * 0.24f, w * 0.18f, w * 0.088f, -62f);
+
+            // Tiny small base leaf for unmistakable wheat/rice silhouette
+            fill.setShader(null);
+            fill.setColor(Color.parseColor("#A4C968"));
+            outline.setColor(Color.parseColor("#476228"));
+            outline.setStrokeWidth(Math.max(1f, w * 0.020f));
+            drawGrain(c, w * 0.35f, h * 0.77f, w * 0.21f, w * 0.075f, -152f);
         }
 
-        private void drawLeaf(Canvas c, float x, float y, float len, float deg) {
+        private void drawGrain(Canvas c, float x, float y, float len, float halfW, float deg) {
             c.save();
             c.translate(x, y);
             c.rotate(deg);
             p.reset();
             p.moveTo(0, 0);
-            p.quadTo(len * 0.45f, -len * 0.42f, len, 0);
-            p.quadTo(len * 0.45f, len * 0.42f, 0, 0);
+            p.quadTo(len * 0.45f, -halfW, len, 0);
+            p.quadTo(len * 0.45f, halfW, 0, 0);
+            p.close();
             c.drawPath(p, fill);
+            c.drawPath(p, outline);
             c.restore();
         }
     }

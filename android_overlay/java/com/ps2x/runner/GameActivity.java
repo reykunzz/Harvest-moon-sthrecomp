@@ -1,7 +1,7 @@
 package com.ps2x.runner;
 
 import android.app.ActivityManager;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.NativeActivity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -177,47 +178,153 @@ public class GameActivity extends NativeActivity {
     }
 
     private void showSettingsMenu() {
-        String editText = (touchOverlay != null && touchOverlay.isEditMode())
-                ? "Selesai Edit Posisi Tombol"
-                : "Edit Posisi Tombol";
-        String[] items = {
-                editText,
-                "Pengaturan Grafis & Kontrol",
-                "Salin Diagnostik HUD",
-                "Kembali ke Launcher"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Pengaturan")
-                .setItems(items, (d, which) -> {
-                    if (which == 0) {
-                        boolean next = touchOverlay != null && !touchOverlay.isEditMode();
-                        setEditMode(next);
-                        if (next) {
-                            Toast.makeText(this, "Geser tombol, lalu tekan Selesai.", Toast.LENGTH_SHORT).show();
-                        }
-                    } else if (which == 1) {
-                        startActivity(new Intent(this, SettingsActivity.class));
-                    } else if (which == 2) {
-                        copyHudDiagnostics();
-                    } else if (which == 3) {
-                        finish();
-                    }
-                })
-                .show();
+        boolean isEditing = touchOverlay != null && touchOverlay.isEditMode();
+        String editText = isEditing ? "Selesai Edit Posisi Tombol" : "Edit Posisi Tombol";
+        showThemedCard(
+                "Pengaturan",
+                "Alat tampilan & kontrol permainan",
+                new String[]{
+                        editText,
+                        "Pengaturan Grafis & Kontrol",
+                        "Salin Diagnostik HUD"
+                },
+                new boolean[]{isEditing, false, false},
+                new Runnable[]{
+                        () -> {
+                            boolean next = touchOverlay != null && !touchOverlay.isEditMode();
+                            setEditMode(next);
+                            if (next) {
+                                Toast.makeText(this, "Geser tombol, lalu tekan Selesai.", Toast.LENGTH_SHORT).show();
+                            }
+                        },
+                        () -> startActivity(new Intent(this, SettingsActivity.class)),
+                        this::copyHudDiagnostics
+                }
+        );
     }
 
     private void showPauseMenu() {
-        String[] items = {"Lanjutkan", "Pengaturan", "Kembali ke Launcher"};
-        new AlertDialog.Builder(this)
-                .setTitle("Harvest Moon: STH")
-                .setItems(items, (d, which) -> {
-                    if (which == 1) {
-                        startActivity(new Intent(this, SettingsActivity.class));
-                    } else if (which == 2) {
-                        finish();
-                    }
-                })
-                .show();
+        showThemedCard(
+                "Permainan Dijeda",
+                "Harvest Moon: Save the Homeland",
+                new String[]{
+                        "Lanjutkan",
+                        "Kembali ke Launcher"
+                },
+                new boolean[]{true, false},
+                new Runnable[]{
+                        () -> {},
+                        this::finish
+                }
+        );
+    }
+
+    private void showThemedCard(String title, String subtitle, String[] labels, boolean[] accent, Runnable[] actions) {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(22), dp(18), dp(22), dp(18));
+        GradientDrawable cardBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#F5F1E4"), Color.parseColor("#EAE3CC")});
+        cardBg.setCornerRadius(dp(22));
+        cardBg.setStroke(dp(1), Color.parseColor("#E6FFFFFF"));
+        card.setBackground(cardBg);
+
+        // Header row with title + clean close button (X)
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout titleWrap = new LinearLayout(this);
+        titleWrap.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleTv = new TextView(this);
+        titleTv.setText(title);
+        titleTv.setTextSize(19f);
+        titleTv.setTextColor(Color.parseColor("#2E3D26"));
+        titleTv.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        titleWrap.addView(titleTv);
+
+        TextView subTv = new TextView(this);
+        subTv.setText(subtitle);
+        subTv.setTextSize(11.5f);
+        subTv.setTextColor(Color.parseColor("#6B755E"));
+        titleWrap.addView(subTv);
+
+        header.addView(titleWrap, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView closeBtn = new TextView(this);
+        closeBtn.setText("\u00D7");
+        closeBtn.setTextSize(22f);
+        closeBtn.setTextColor(Color.parseColor("#546148"));
+        closeBtn.setGravity(Gravity.CENTER);
+        closeBtn.setPadding(dp(8), dp(2), dp(8), dp(2));
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        header.addView(closeBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(header);
+
+        // Warm divider line
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.parseColor("#D5CEB4"));
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.setMargins(0, dp(12), 0, dp(12));
+        card.addView(divider, divLp);
+
+        // Pill action buttons matching Launcher & Settings palette
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            boolean isPrimary = accent[i];
+            TextView btn = new TextView(this);
+            btn.setText(labels[i]);
+            btn.setTextSize(14f);
+            btn.setGravity(Gravity.CENTER);
+            btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            btn.setPadding(dp(18), dp(11), dp(18), dp(11));
+
+            GradientDrawable btnBg;
+            if (isPrimary) {
+                btnBg = new GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{Color.parseColor("#63974F"), Color.parseColor("#4B7939")});
+                btnBg.setStroke(dp(1), Color.parseColor("#D9FFFFFF"));
+                btn.setTextColor(Color.WHITE);
+            } else {
+                btnBg = new GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{Color.parseColor("#E6FFFFFF"), Color.parseColor("#D9F2EEE0")});
+                btnBg.setStroke(dp(1), Color.parseColor("#CFC7AA"));
+                btn.setTextColor(Color.parseColor("#2E3D26"));
+            }
+            btnBg.setCornerRadius(dp(24));
+            btn.setBackground(btnBg);
+            btn.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (actions[idx] != null) actions[idx].run();
+            });
+
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i < labels.length - 1) bLp.bottomMargin = dp(8);
+            card.addView(btn, bLp);
+        }
+
+        dialog.setContentView(card);
+        Window win = dialog.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            win.setDimAmount(0.40f);
+            win.setLayout(dp(320), ViewGroup.LayoutParams.WRAP_CONTENT);
+            win.setGravity(Gravity.CENTER);
+        }
+        dialog.show();
     }
 
     private void copyHudDiagnostics() {
