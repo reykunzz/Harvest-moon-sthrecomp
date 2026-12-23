@@ -305,7 +305,7 @@ def patch_hm_reject_detail():
 patch_hm_reject_detail()
 
 
-# HM_Z_FIX_TEST: lacak penulis z=1334787 & uji bypass khusus depthRaw==1334787u
+# HM_Z_FIX_TEST: lacak penulis z=1334787 & bypass Z-fail khusus saat depthRaw terkunci di 1334787u
 def patch_hm_z_fix_test():
     from pathlib import Path
     gs = Path("PS2Recomp/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp")
@@ -315,15 +315,32 @@ def patch_hm_z_fix_test():
     t = gs.read_text(encoding="utf-8")
     if "HM_Z_FIX_TEST" in t:
         return
-    # 1) Override hanya saat depthRaw terkunci di 1334787u
-    z_chk = "        if (!zpass)\n            continue;"
-    z_rep = """        if (!zpass && zbp == 4480u && depthRaw[i] == 1334787u)
-            zpass = true;
-        if (!zpass)
-            continue;"""
-    if z_chk in t:
-        t = t.replace(z_chk, z_rep, 1)
-    # 2) Cetak siapa yang menulis z == 1334787u ke zbp=4480
+    bypass_code = (
+        "        // HM_Z_FIX_TEST\n"
+        "        if (!zpass && zbp == 4480u && depthRaw[i] == 1334787u)\n"
+        "        {\n"
+        "            zpass = true;\n"
+        "            static std::atomic<uint64_t> s_hm_zbyp{0};\n"
+        "            const uint64_t bn = s_hm_zbyp.fetch_add(1u, std::memory_order_relaxed);\n"
+        "            if (bn < 4u || (bn % 2000000ull) == 0ull)\n"
+        '                std::fprintf(stderr, "[HM_Z_BYP] n=%llu fbp=%u z=%u\\n", '
+        "static_cast<unsigned long long>(bn), fbp, static_cast<uint32_t>(z));\n"
+        "        }\n"
+    )
+    z_candidates = [
+        "        if (!zpass) { g_hm_rej_z.fetch_add(1, std::memory_order_relaxed); hm_rej_tick(); continue; }",
+        "        if (!zpass)\n            continue;",
+    ]
+    z_patched = False
+    for z_chk in z_candidates:
+        if z_chk in t:
+            t = t.replace(z_chk, bypass_code + z_chk, 1)
+            z_patched = True
+            print(f"[patch_logs] OK: HM_Z_FIX_TEST bypass matched ({z_chk.strip()[:36]}...)")
+            break
+    if not z_patched:
+        print("[patch_logs] ERROR: HM_Z_FIX_TEST bypass target NOT found!")
+
     z_wr = "            writeTarget(zpsm, depthPixel, static_cast<uint32_t>(z));"
     z_wr_rep = """            if (static_cast<uint32_t>(z) == 1334787u)
             {
@@ -338,7 +355,10 @@ def patch_hm_z_fix_test():
             writeTarget(zpsm, depthPixel, static_cast<uint32_t>(z));"""
     if z_wr in t:
         t = t.replace(z_wr, z_wr_rep, 1)
+        print("[patch_logs] OK: HM_Z_WR logger injected")
+    else:
+        print("[patch_logs] ERROR: HM_Z_WR target NOT found!")
+
     gs.write_text(t, encoding="utf-8")
-    print("[patch_logs] patched HM_Z_FIX_TEST + HM_Z_WR")
 
 patch_hm_z_fix_test()
