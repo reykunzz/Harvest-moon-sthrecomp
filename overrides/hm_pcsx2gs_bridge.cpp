@@ -41,6 +41,9 @@ int HmOpen(const Pcsx2GsOpenParams *params) {
                             : params->vsync == 2u ? GSVSyncMode::Mailbox
                                                   : GSVSyncMode::Disabled;
 
+    pcsx2gs::SetFolders(params->resources ? params->resources : "",
+                        params->cache ? params->cache : "");
+
     __android_log_print(ANDROID_LOG_INFO, "hm-pcsx2gs",
                         "GSopen VK (w=%u h=%u scale=%.1f stretch=%u)",
                         g_window.surface_width, g_window.surface_height,
