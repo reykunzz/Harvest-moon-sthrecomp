@@ -14,6 +14,10 @@ shutil.copy2(src / "diligent-lost-fences.patch", rt / "cmake/diligent-lost-fence
 shutil.copy2(src / "gs_diligent_device.h", rt / "include/runtime/gs/gs_diligent_device.h")
 shutil.copy2(src / "gs_diligent_device.cpp", rt / "src/lib/gs/gs_diligent_device.cpp")
 shutil.copy2(src / "gs_diligent_backend.cpp", rt / "src/lib/gs/gs_diligent_backend.cpp")
+for f in (src / "inc").glob("*.h"):
+    shutil.copy2(f, rt / "include/runtime/gs" / f.name)
+for f in (src / "src").glob("*.cpp"):
+    shutil.copy2(f, rt / "src/lib/gs" / f.name)
 print("[diligent] OK: copied 5 DiligentGS files into PS2Recomp")
 
 # Patch CMakeLists.txt
