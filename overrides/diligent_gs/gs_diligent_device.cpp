@@ -2059,4 +2059,3 @@ bool GSDiligentDevice::DrawPrimitive(const GSPrimitiveBatch &batch, bool validat
     return true;
 }
 
-#include "gs_hw_backend.inl"
