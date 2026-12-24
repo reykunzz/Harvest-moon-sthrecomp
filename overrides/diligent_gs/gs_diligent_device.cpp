@@ -1189,6 +1189,12 @@ struct GSDiligentDevice::Impl
         ComputePipelineStateCreateInfo pipelineCI;
         pipelineCI.PSODesc.Name = "PS2 GS compute";
         pipelineCI.PSODesc.PipelineType = PIPELINE_TYPE_COMPUTE;
+        ShaderResourceVariableDesc ps2Vars[] = {
+            {SHADER_TYPE_COMPUTE, "PageOffsets", SHADER_RESOURCE_VARIABLE_TYPE_STATIC, SHADER_VARIABLE_FLAG_NO_DYNAMIC_BUFFERS},
+            {SHADER_TYPE_COMPUTE, "Vram",        SHADER_RESOURCE_VARIABLE_TYPE_STATIC, SHADER_VARIABLE_FLAG_NO_DYNAMIC_BUFFERS},
+        };
+        pipelineCI.PSODesc.ResourceLayout.Variables    = ps2Vars;
+        pipelineCI.PSODesc.ResourceLayout.NumVariables = 2;
         pipelineCI.pCS = shader;
         device->CreateComputePipelineState(pipelineCI, &pipeline);
         if (!pipeline) throw std::runtime_error("PS2 GPU pipeline creation failed");
