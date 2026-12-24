@@ -483,7 +483,7 @@ class GSDiligentBackend final : public GSRasterBackend
                             (unsigned long long)hmFbCount, reason ? reason : "null",
                             (unsigned)draw.state.prim.type, (unsigned)c.frame.fbp,
                             (unsigned)c.zbuf.zbp, (unsigned)c.frame.psm,
-                            (unsigned long long)c.test.value);
+                            (unsigned long long)c.test);
                         std::fclose(lf);
                     }
                 }
