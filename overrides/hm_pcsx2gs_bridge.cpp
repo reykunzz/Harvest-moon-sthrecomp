@@ -51,7 +51,8 @@ int HmOpen(const Pcsx2GsOpenParams *params) {
     g_window.surface_height = std::max(1u, params->height);
 
     Pcsx2Config::GSOptions options;
-    options.Renderer = GSRendererType::VK;
+    options.Renderer = GSRendererType::OGL;
+    ApplyOglMobileOptions(options);
     options.UpscaleMultiplier = std::max(0.25f, params->scale > 0.0f ? params->scale : 1.0f);
     options.AspectRatio = (params->stretch == 1u) ? AspectRatioType::R16_9
                         : (params->stretch == 2u) ? AspectRatioType::Stretch
