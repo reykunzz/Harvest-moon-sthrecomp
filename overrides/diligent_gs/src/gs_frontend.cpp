@@ -1975,6 +1975,10 @@ uint32_t GS::consumeLocalToHostBytes(uint8_t *dst, uint32_t maxBytes)
 
 void GS::setRasterBackend(std::unique_ptr<GSRasterBackend> backend)
 {
+    if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+        std::fprintf(lf, "[hm-diligent] GS::setRasterBackend called! backend=%p\n", (void*)backend.get());
+        std::fclose(lf);
+    }
     if (!backend)
         backend = std::make_unique<GSCpuBackend>();
 

@@ -25,9 +25,13 @@
 #include <utility>
 
 
-static void hm_vk_log(const char *msg) {
+static void hm_vk_log(const char *msg, bool alsoBoot = false) {
     int fd = ::open("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd >= 0) { ::write(fd, msg, std::strlen(msg)); ::close(fd); }
+    if (alsoBoot) {
+        int bfd = ::open("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
+        if (bfd >= 0) { ::write(bfd, msg, std::strlen(msg)); ::close(bfd); }
+    }
 }
 
 namespace gs_prefetch_diagnostics
@@ -126,8 +130,8 @@ class GSDiligentBackend final : public GSRasterBackend
     std::atomic<uint64_t> gpuDraws{0}, cpuDraws{0}, roundingFallbacks{0}, uploads{0}, readbacks{0}, peak{0};
     // Opt-in, bounded timing window. No packet dumps or additional files.
     using Clock = std::chrono::steady_clock;
-    const bool asyncLocalCopies = [] { const char *p = std::getenv("PS2_GS_ASYNC_LOCAL_COPY"); return p && std::strcmp(p, "1") == 0; }();
-    const bool asyncTextureFlush = [] { const char *p = std::getenv("PS2_GS_ASYNC_TEXFLUSH"); return p && std::strcmp(p, "1") == 0; }();
+    const bool asyncLocalCopies = [] { const char *p = std::getenv("PS2_GS_ASYNC_LOCAL_COPY"); return !p || std::strcmp(p, "0") != 0; }();
+    const bool asyncTextureFlush = [] { const char *p = std::getenv("PS2_GS_ASYNC_TEXFLUSH"); return !p || std::strcmp(p, "0") != 0; }();
     const bool profiling = [] { const char *p = std::getenv("PS2_GS_GPU_PROFILE"); return p && std::strcmp(p, "1") == 0; }();
     struct FallbackProfile
     {
@@ -142,7 +146,7 @@ class GSDiligentBackend final : public GSRasterBackend
     uint64_t uploadNs = 0, readbackNs = 0, cpuNs = 0, submitNs = 0, overflowNs = 0;
     Clock::time_point profileStart = Clock::now();
     bool gpuPresentation = [] { const char *p = std::getenv("PS2_GS_GPU_PRESENT"); return !p || std::strcmp(p, "0") != 0; }();
-    const bool deferredPresentation = [] { const char *p = std::getenv("PS2_GS_GPU_ASYNC_PRESENT"); return p && std::strcmp(p, "1") == 0; }();
+    const bool deferredPresentation = [] { const char *p = std::getenv("PS2_GS_GPU_ASYNC_PRESENT"); return !p || std::strcmp(p, "0") != 0; }();
     const bool comparePresentation = [] { const char *p = std::getenv("PS2_GS_GPU_PRESENT_COMPARE"); return p && std::strcmp(p, "1") == 0; }();
     uint64_t presentationSequence = 0, presentationChecks = 0;
     uint64_t deferredCompletions = 0, deferredPendingPolls = 0;
@@ -571,9 +575,9 @@ class GSDiligentBackend final : public GSRasterBackend
     {
         try
         {
-            { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-worker %p] creating GSDiligentDevice api=%d\n", (void*)this, int(api)); hm_vk_log(b); }
+            { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-worker %p] creating GSDiligentDevice api=%d\n", (void*)this, int(api)); hm_vk_log(b, true); }
             gpu = std::make_unique<GSDiligentDevice>(api);
-            { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-worker %p] GSDiligentDevice READY!\n", (void*)this); hm_vk_log(b); }
+            { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-worker %p] GSDiligentDevice READY!\n", (void*)this); hm_vk_log(b, true); }
             int rounding = std::fegetround();
             // Own a bounded ordered burst so queue locks and notifications are
             // amortized across draws. Invoke tickets complete only after every
@@ -634,16 +638,19 @@ class GSDiligentBackend final : public GSRasterBackend
               try { std::rethrow_exception(failure); }
               catch (const std::exception &e) { std::snprintf(b, sizeof(b), "[hm-vk-worker %p] EXCEPTION: %s\n", (void*)this, e.what()); }
               catch (...) { std::snprintf(b, sizeof(b), "[hm-vk-worker %p] UNKNOWN EXCEPTION\n", (void*)this); }
-              hm_vk_log(b); }
+              hm_vk_log(b, true); }
             count = 0;
             progress.notify_all();
         }
         gpu.reset();
     }
 public:
-    GSDiligentBackend(const char *label, GSDiligentDevice::Api selected) : name(label), api(selected), worker([this] { Run(); }) {}
+    GSDiligentBackend(const char *label, GSDiligentDevice::Api selected) : name(label), api(selected), worker([this] { Run(); }) {
+        char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-ctor %p] api=%d\n", (void*)this, int(api)); hm_vk_log(b, true);
+    }
     ~GSDiligentBackend() override
     {
+        { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-dtor %p] joining worker\n", (void*)this); hm_vk_log(b, true); }
         // Match the existing destructor's failure behavior: a failed worker
         // has already stopped consuming, but must still be joined.
         try { std::lock_guard lock(calls); PublishCommands(); } catch (...) {}
@@ -653,6 +660,7 @@ public:
     }
     void Initialize(uint8_t *memory, uint32_t size) override
     {
+        { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-init %p] size=%u\n", (void*)this, size); hm_vk_log(b, true); }
         if (!memory || size != VramSize) throw std::invalid_argument("GPU GS requires 4 MiB VRAM");
         Invoke([&] { EnsureCPU(); vram = memory; cpu.Initialize(memory, size); owner = Owner::CPU; });
     }
@@ -798,7 +806,7 @@ public:
                     (unsigned long long)roundingFallbacks.load(),
                     (unsigned long long)uploads.load(), (unsigned long long)readbacks.load(),
                     int(owner), int(gpuPresentation));
-                hm_vk_log(b);
+                hm_vk_log(b, true);
             }
             ReportProfile();
         });
