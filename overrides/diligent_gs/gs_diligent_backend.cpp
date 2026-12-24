@@ -1,3 +1,5 @@
+#include <fcntl.h>
+#include <unistd.h>
 #include <cstdio>
 #include "runtime/gs/gs_backend.h"
 #ifdef PS2X_HAS_DILIGENT_GS
@@ -21,6 +23,12 @@
 #include <stdexcept>
 #include <thread>
 #include <utility>
+
+
+static void hm_vk_log(const char *msg) {
+    int fd = ::open("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) { ::write(fd, msg, std::strlen(msg)); ::close(fd); }
+}
 
 namespace gs_prefetch_diagnostics
 {
@@ -444,7 +452,7 @@ class GSDiligentBackend final : public GSRasterBackend
                 // CPU changes must be uploaded BEFORE enqueueing a GPU draw:
                 // UploadVram flushes pending work. Keep unsupported CPU-only
                 // draws from causing an unnecessary upload/readback cycle.
-                if (gpu->DrawPrimitive(draw, true, profiling ? &reason : nullptr, palette))
+                if (gpu->DrawPrimitive(draw, true, &reason, palette))
                 {
                     EnsureGPU();
                     submitted = gpu->DrawPrimitive(draw, false, nullptr, palette);
@@ -455,7 +463,7 @@ class GSDiligentBackend final : public GSRasterBackend
                 // GPU memory is already current. DrawPrimitive validates the
                 // complete packet before enqueueing; rejection is untouched.
                 // Avoid preparing the same packet twice on every normal draw.
-                submitted = gpu->DrawPrimitive(draw, false, profiling ? &reason : nullptr, palette);
+                submitted = gpu->DrawPrimitive(draw, false, &reason, palette);
         }
         if (submitted)
         {
@@ -477,15 +485,13 @@ class GSDiligentBackend final : public GSRasterBackend
                 ++hmFbCount;
                 if (!hmLastReason || std::strcmp(hmLastReason, reason) != 0 || (hmFbCount % 1000) == 0) {
                     hmLastReason = reason;
-                    if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
-                        const auto &c = draw.state.context;
-                        std::fprintf(lf, "[hm-vk-fb] count=%llu reason=%s prim=%u fbp=%u zbp=%u psm=0x%x test=0x%llx\n",
-                            (unsigned long long)hmFbCount, reason ? reason : "null",
-                            (unsigned)draw.state.prim.type, (unsigned)c.frame.fbp,
-                            (unsigned)c.zbuf.zbp, (unsigned)c.frame.psm,
-                            (unsigned long long)c.test);
-                        std::fclose(lf);
-                    }
+                    { char b[256]; const auto &c = draw.state.context;
+                      std::snprintf(b, sizeof(b), "[hm-vk-fb] count=%llu reason=%s prim=%u fbp=%u zbp=%u psm=0x%x test=0x%llx\n",
+                          (unsigned long long)hmFbCount, reason ? reason : "null",
+                          (unsigned)draw.state.prim.type, (unsigned)c.frame.fbp,
+                          (unsigned)c.zbuf.zbp, (unsigned)c.frame.psm,
+                          (unsigned long long)c.test);
+                      hm_vk_log(b); }
                 }
             }
             cpu.Submit(draw);
@@ -565,15 +571,9 @@ class GSDiligentBackend final : public GSRasterBackend
     {
         try
         {
-            if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
-                std::fprintf(lf, "[hm-vk-worker] creating GSDiligentDevice api=%d\n", int(api));
-                std::fclose(lf);
-            }
+            { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-worker %p] creating GSDiligentDevice api=%d\n", (void*)this, int(api)); hm_vk_log(b); }
             gpu = std::make_unique<GSDiligentDevice>(api);
-            if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
-                std::fprintf(lf, "[hm-vk-worker] GSDiligentDevice READY!\n");
-                std::fclose(lf);
-            }
+            { char b[128]; std::snprintf(b, sizeof(b), "[hm-vk-worker %p] GSDiligentDevice READY!\n", (void*)this); hm_vk_log(b); }
             int rounding = std::fegetround();
             // Own a bounded ordered burst so queue locks and notifications are
             // amortized across draws. Invoke tickets complete only after every
@@ -630,12 +630,11 @@ class GSDiligentBackend final : public GSRasterBackend
         {
             std::lock_guard lock(queueMutex);
             failure = std::current_exception();
-            if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
-                try { std::rethrow_exception(failure); }
-                catch (const std::exception &e) { std::fprintf(lf, "[hm-vk-worker] EXCEPTION: %s\n", e.what()); }
-                catch (...) { std::fprintf(lf, "[hm-vk-worker] UNKNOWN EXCEPTION\n"); }
-                std::fclose(lf);
-            }
+            { char b[512];
+              try { std::rethrow_exception(failure); }
+              catch (const std::exception &e) { std::snprintf(b, sizeof(b), "[hm-vk-worker %p] EXCEPTION: %s\n", (void*)this, e.what()); }
+              catch (...) { std::snprintf(b, sizeof(b), "[hm-vk-worker %p] UNKNOWN EXCEPTION\n", (void*)this); }
+              hm_vk_log(b); }
             count = 0;
             progress.notify_all();
         }
@@ -790,6 +789,16 @@ public:
                             ps2_log::append_runtime_log_text("[GPU presentation] exact comparisons=" + std::to_string(presentationChecks));
                     }
                 }
+            }
+            if ((++presentationSequence % 60) == 1) {
+                char b[256];
+                std::snprintf(b, sizeof(b), "[hm-vk-stat %p] present=%llu gpuDraws=%llu cpuDraws=%llu roundFb=%llu up=%llu rb=%llu owner=%d gpuPres=%d\n",
+                    (void*)this, (unsigned long long)presentationSequence,
+                    (unsigned long long)gpuDraws.load(), (unsigned long long)cpuDraws.load(),
+                    (unsigned long long)roundingFallbacks.load(),
+                    (unsigned long long)uploads.load(), (unsigned long long)readbacks.load(),
+                    int(owner), int(gpuPresentation));
+                hm_vk_log(b);
             }
             ReportProfile();
         });

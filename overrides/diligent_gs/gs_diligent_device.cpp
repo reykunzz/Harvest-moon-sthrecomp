@@ -1058,7 +1058,7 @@ struct GSDiligentDevice::Impl
         case Api::Vulkan:
         {
             auto hm_vk = [](const char *m) {
-                if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log", "a")) {
                     std::fprintf(lf, "%s\n", m);
                     std::fclose(lf);
                 }
@@ -1067,7 +1067,7 @@ struct GSDiligentDevice::Impl
             auto *factory = GetEngineFactoryVk();
             if (factory) {
                 factory->SetMessageCallback([](Diligent::DEBUG_MESSAGE_SEVERITY sev, const char *msg, const char *fn, const char *, int line) {
-                    if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                    if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log", "a")) {
                         std::fprintf(lf, "[diligent:%d] %s (%s:%d)\n", int(sev), msg ? msg : "", fn ? fn : "", line);
                         std::fclose(lf);
                     }
