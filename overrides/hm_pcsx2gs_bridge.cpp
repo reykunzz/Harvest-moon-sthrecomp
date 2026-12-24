@@ -97,7 +97,8 @@ void HmGif(const uint8_t *data, uint32_t qwc) {
 
 void HmVsync(const Pcsx2GsPrivRegs *regs) {
     if (!g_open || !regs) return;
-    std::memcpy(g_regs, regs->regset1, sizeof(regs->regset1));
+    for (uint32_t i = 0; i < 15u; ++i)
+        std::memcpy(g_regs + i * 0x10u, &regs->regset1[i], 8);
     std::memcpy(g_regs + 0x1000, &regs->csr, sizeof(regs->csr));
     std::memcpy(g_regs + 0x1010, &regs->imr, sizeof(regs->imr));
     std::memcpy(g_regs + 0x1040, &regs->busdir, sizeof(regs->busdir));
