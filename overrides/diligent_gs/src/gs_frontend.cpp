@@ -194,9 +194,6 @@ namespace
 GS::GS()
     : m_backend(std::make_unique<GSCpuBackend>())
 {
-    const char *threaded = std::getenv("PS2_GS_THREADED");
-    if (threaded && std::strcmp(threaded, "1") == 0)
-        m_backend = CreateThreadedCpuGSBackend();
 #ifdef PS2X_HAS_DILIGENT_GS
     if (const char *api = std::getenv("PS2_GS_GPU"); api && *api)
         m_backend = CreateDiligentGSBackend(api);
