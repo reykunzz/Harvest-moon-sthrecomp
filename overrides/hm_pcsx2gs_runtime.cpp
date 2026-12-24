@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <chrono>
 #include <mutex>
 #include <string>
 
@@ -286,6 +287,13 @@ extern "C" void hm_pcsx2gs_vsync(uint64_t pmode, uint64_t dispfb1, uint64_t disp
                                  uint64_t dispfb2, uint64_t display2, uint64_t csr) {
     std::lock_guard<std::mutex> lk(g_mtx);
     if (!g_active.load(std::memory_order_acquire) || !g_api || !g_api->vsync) return;
+    static auto s_last_vsync = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    if (s_last_vsync.time_since_epoch().count() != 0 &&
+        std::chrono::duration_cast<std::chrono::microseconds>(now - s_last_vsync).count() < 16667) {
+        return;
+    }
+    s_last_vsync = now;
     HmPcsx2GsPrivRegs r{};
     r.regset1[0] = pmode;
     r.regset1[2] = 0x3u;

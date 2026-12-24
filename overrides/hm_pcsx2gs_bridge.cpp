@@ -51,8 +51,7 @@ int HmOpen(const Pcsx2GsOpenParams *params) {
     g_window.surface_height = std::max(1u, params->height);
 
     Pcsx2Config::GSOptions options;
-    options.Renderer = GSRendererType::OGL;
-    ApplyOglMobileOptions(options);
+    options.Renderer = GSRendererType::VK;
     options.UpscaleMultiplier = std::max(0.25f, params->scale > 0.0f ? params->scale : 1.0f);
     options.AspectRatio = (params->stretch == 1u) ? AspectRatioType::R16_9
                         : (params->stretch == 2u) ? AspectRatioType::Stretch
@@ -122,8 +121,8 @@ void HmVsync(const Pcsx2GsPrivRegs *regs) {
         int iw = 0, ih = 0;
         GSgetInternalResolution(&iw, &ih);
         __android_log_print(ANDROID_LOG_INFO, "hm-pcsx2gs",
-                            "DIAG vsync=%llu internal=%dx%d pmode=0x%llx smode2=0x%llx dispfb1=0x%llx disp1=0x%llx dispfb2=0x%llx disp2=0x%llx",
-                            static_cast<unsigned long long>(g_vsync_n), iw, ih,
+                            "DIAG vsync=%llu win=%ux%u internal=%dx%d pmode=0x%llx smode2=0x%llx dispfb1=0x%llx disp1=0x%llx dispfb2=0x%llx disp2=0x%llx",
+                            static_cast<unsigned long long>(g_vsync_n), g_window.surface_width, g_window.surface_height, iw, ih,
                             static_cast<unsigned long long>(regs->regset1[0]),
                             static_cast<unsigned long long>(regs->regset1[2]),
                             static_cast<unsigned long long>(regs->regset1[7]),
