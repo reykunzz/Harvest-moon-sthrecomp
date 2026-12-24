@@ -69,7 +69,8 @@ static void hm_signal_handler(int sig) {
 
 __attribute__((constructor))
 static void hm_init_boot_logger() {
-    FILE* f = freopen(kLogPath, "w", stdout);
+    if (int tfd = open(kLogPath, O_WRONLY | O_CREAT | O_TRUNC, 0666); tfd >= 0) close(tfd);
+    FILE* f = freopen(kLogPath, "a", stdout);
     if (f) {
         setvbuf(stdout, nullptr, _IOLBF, 4096);
         freopen(kLogPath, "a", stderr);
