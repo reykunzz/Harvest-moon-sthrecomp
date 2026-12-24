@@ -26,7 +26,7 @@ jobs:
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: android-arm64-ps2recomp-v1
-          max-size: 1G
+          max-size: 2G
 
       - name: Install Android SDK components (34 / NDK / CMake)
         run: |
@@ -43,8 +43,8 @@ jobs:
       - name: Cache FetchContent (_deps/raylib)
         uses: actions/cache@v4
         with:
-          path: PS2Recomp/android/app/.cxx/RelWithDebInfo/*/arm64-v8a/_deps
-          key: android-arm64-fetchcontent-deps-v1
+          path: PS2Recomp/android/app/.cxx/Release/*/arm64-v8a/_deps
+          key: android-arm64-release-deps-v2-${{ hashFiles('overrides/diligent_gs/DiligentGS.cmake', 'overrides/diligent_gs/diligent-lost-fences.patch') }}
 
 
       - name: Copy recompiled sources, overlay & patch main.cpp
@@ -120,56 +120,6 @@ jobs:
               endforeach()
           endif()
           CMAKE_EOF
-
-      - name: Cache libpcsx2gs.so (arm64-v8a)
-        if: false
-        id: cache-pcsx2gs
-        uses: actions/cache@v4
-        with:
-          path: |
-            pcsx2gs-out/libpcsx2gs.so
-            pcsx2gs-out/shaders
-          key: pcsx2gs-arm64-v1-${{ hashFiles('scripts/patch_pcsx2gs_cmake.py', 'overrides/hm_pcsx2gs_bridge.cpp', 'overrides/hm_pcsx2gs_stubs.cpp') }}
-
-      - name: Build libpcsx2gs.so (Vulkan + GLES)
-        if: false
-        run: |
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          NDK_DIR="$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)"
-          CMAKE_BIN="$SDK_ROOT/cmake/3.22.1/bin/cmake"
-          echo "NDK=$NDK_DIR"
-
-          git clone --depth=1 --filter=blob:none --sparse https://github.com/owaissseeee/godhand-android-port.git gh_deps
-          git -C gh_deps sparse-checkout set \
-            app/src/main/cpp/thirdparty/pcsx2-gs-android \
-            app/src/main/cpp/thirdparty/psx2_android_ref \
-            app/src/main/cpp/thirdparty/adrenotools \
-            app/src/main/assets/resources/shaders
-
-          cp -f overrides/hm_pcsx2gs_bridge.cpp gh_deps/app/src/main/cpp/thirdparty/pcsx2-gs-android/compat/hm_pcsx2gs_bridge.cpp
-          cp -f overrides/hm_pcsx2gs_stubs.cpp gh_deps/app/src/main/cpp/thirdparty/pcsx2-gs-android/compat/hm_pcsx2gs_stubs.cpp
-          python3 scripts/patch_pcsx2gs_cmake.py
-
-          "$CMAKE_BIN" -S gh_deps/app/src/main/cpp/thirdparty/pcsx2-gs-android -B build-pcsx2gs \
-            -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-26 \
-            -DCMAKE_BUILD_TYPE=Release
-          "$CMAKE_BIN" --build build-pcsx2gs --target pcsx2gs -j$(nproc)
-
-          mkdir -p pcsx2gs-out/shaders
-          cp -f build-pcsx2gs/libpcsx2gs.so pcsx2gs-out/
-          cp -rf gh_deps/app/src/main/assets/resources/shaders/* pcsx2gs-out/shaders/
-          ls -lh pcsx2gs-out/libpcsx2gs.so
-
-      - name: Package libpcsx2gs.so & shaders into APK
-        if: false
-        run: |
-          mkdir -p PS2Recomp/android/app/src/main/jniLibs/arm64-v8a
-          mkdir -p PS2Recomp/android/app/src/main/assets/resources/shaders
-          cp -f pcsx2gs-out/libpcsx2gs.so PS2Recomp/android/app/src/main/jniLibs/arm64-v8a/
-          cp -rf pcsx2gs-out/shaders/* PS2Recomp/android/app/src/main/assets/resources/shaders/
 
       - name: Build release APK
         working-directory: PS2Recomp/android
