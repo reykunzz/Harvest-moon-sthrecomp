@@ -46,9 +46,6 @@ if gs.exists():
     # 3. Bypass Z-fail 1334787u TANPA atomic counter / TANPA logging per piksel
     z_chk = "        if (!zpass)\n            continue;"
     z_rep = (
-        "        // HM_Z_FIX_FAST\n"
-        "        if (!zpass && zbp == 4480u)\n"
-        "            zpass = true;\n"
         "        if (!zpass)\n"
         "            continue;"
     )

@@ -84,19 +84,13 @@ if gf.exists():
             "#endif\n"
         )
         replaced = False
-        for pat in [
-            "m_backend = std::make_unique<GSCPUBackend>(",
-            "m_backend = std::make_unique<GSThreadedBackend>(",
-            "m_backend.reset(new GSCPUBackend(",
-        ]:
-            idx = gfs.find(pat)
-            if idx != -1:
-                semi = gfs.find(";", idx)
-                if semi != -1:
-                    gfs = gfs[:semi+1] + hook + gfs[semi+1:]
-                    replaced = True
-                    print(f"[diligent] OK: hooked gs_frontend.cpp after {pat}")
-                    break
+        ctor = gfs.find("GS::GS()")
+        if ctor != -1:
+            rst = gfs.find("reset();", ctor)
+            if rst != -1:
+                gfs = gfs[:rst] + hook + "    " + gfs[rst:]
+                replaced = True
+                print("[diligent] OK: hooked GS::GS() before reset();")
         if not replaced:
             print("[diligent] WARN: m_backend init line not found in gs_frontend.cpp!")
         gf.write_text(gfs, encoding="utf-8")
