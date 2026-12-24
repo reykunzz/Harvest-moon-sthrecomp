@@ -174,11 +174,11 @@ int HmSnapshot(const char *path) {
     (void)path; return 0;
 }
 
-void HmSetMenu(void *draw, void *user) {
+void HmSetMenu(Pcsx2GsMenuFn draw, void *user) {
     (void)draw; (void)user;
 }
 
-void HmMenuInput(const void *input) {
+void HmMenuInput(const Pcsx2GsMenuInput *input) {
     (void)input;
 }
 
