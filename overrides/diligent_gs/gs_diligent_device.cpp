@@ -1,3 +1,4 @@
+#include <cstdio>
 #if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
@@ -1056,10 +1057,28 @@ struct GSDiligentDevice::Impl
 #if PS2X_GPU_Vk
         case Api::Vulkan:
         {
+            auto hm_vk = [](const char *m) {
+                if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                    std::fprintf(lf, "%s\n", m);
+                    std::fclose(lf);
+                }
+            };
+            hm_vk("[hm-vk] 1. calling GetEngineFactoryVk");
             auto *factory = GetEngineFactoryVk();
+            if (factory) {
+                factory->SetMessageCallback([](Diligent::DEBUG_MESSAGE_SEVERITY sev, const char *msg, const char *fn, const char *, int line) {
+                    if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                        std::fprintf(lf, "[diligent:%d] %s (%s:%d)\n", int(sev), msg ? msg : "", fn ? fn : "", line);
+                        std::fclose(lf);
+                    }
+                });
+            }
             EngineVkCreateInfo ci;
+            hm_vk("[hm-vk] 2. calling ChooseAdapter");
             ChooseAdapter(factory, ci);
+            hm_vk("[hm-vk] 3. calling CreateDeviceAndContextsVk");
             factory->CreateDeviceAndContextsVk(ci, &device, &context);
+            hm_vk(device && context ? "[hm-vk] 4. Vulkan device+context OK!" : "[hm-vk] 4. Vulkan device/context NULL!");
             break;
         }
 #endif
