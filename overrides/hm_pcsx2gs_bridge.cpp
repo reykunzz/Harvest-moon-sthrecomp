@@ -54,6 +54,7 @@ int HmOpen(const Pcsx2GsOpenParams *params) {
                             : params->vsync == 2u ? GSVSyncMode::Mailbox
                                                   : GSVSyncMode::Disabled;
 
+    pcsx2gs::SetRenderWindow(g_window);
     pcsx2gs::SetFolders(params->resources ? params->resources : "",
                         params->cache ? params->cache : "");
 
@@ -115,8 +116,11 @@ void HmReadFifo(uint8_t *dst, uint32_t qwc) {
 }
 
 void HmResize(uint32_t width, uint32_t height) {
+    if (!g_open || width == 0u || height == 0u) return;
     g_window.surface_width = width;
     g_window.surface_height = height;
+    pcsx2gs::SetRenderWindow(g_window);
+    GSResizeDisplayWindow(width, height, 1.0f);
 }
 
 void HmSetScale(float scale) {
@@ -132,9 +136,14 @@ void HmSetMenu(Pcsx2GsMenuFn, void *) {}
 void HmMenuInput(const Pcsx2GsMenuInput *) {}
 
 void HmUpdateWindow(void *hwnd, uint32_t width, uint32_t height) {
+    if (!g_open) return;
     g_window.window_handle = hwnd;
-    g_window.surface_width = width;
-    g_window.surface_height = height;
+    if (width > 0u && height > 0u) {
+        g_window.surface_width = width;
+        g_window.surface_height = height;
+    }
+    pcsx2gs::SetRenderWindow(g_window);
+    GSUpdateDisplayWindow();
 }
 
 const Pcsx2GsApi g_hm_api = {
