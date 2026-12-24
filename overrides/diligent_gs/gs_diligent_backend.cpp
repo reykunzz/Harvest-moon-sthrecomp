@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "runtime/gs/gs_backend.h"
 #ifdef PS2X_HAS_DILIGENT_GS
 #include "runtime/gs/gs_cpu_backend.h"
@@ -470,6 +471,23 @@ class GSDiligentBackend final : public GSRasterBackend
             const auto downloadNsBefore = readbackNs;
             EnsureCPU(CpuUse::Fallback);
             const auto cpuStart = profiling ? Clock::now() : Clock::time_point{};
+            {
+                static uint64_t hmFbCount = 0;
+                static const char *hmLastReason = nullptr;
+                ++hmFbCount;
+                if (!hmLastReason || std::strcmp(hmLastReason, reason) != 0 || (hmFbCount % 1000) == 0) {
+                    hmLastReason = reason;
+                    if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                        const auto &c = draw.state.context;
+                        std::fprintf(lf, "[hm-vk-fb] count=%llu reason=%s prim=%u fbp=%u zbp=%u psm=0x%x test=0x%llx\n",
+                            (unsigned long long)hmFbCount, reason ? reason : "null",
+                            (unsigned)draw.state.prim.type, (unsigned)c.frame.fbp,
+                            (unsigned)c.zbuf.zbp, (unsigned)c.frame.psm,
+                            (unsigned long long)c.test.value);
+                        std::fclose(lf);
+                    }
+                }
+            }
             cpu.Submit(draw);
             if (profiling) ProfileFallback(draw, Elapsed(cpuStart), reason, downloadsBefore, downloadNsBefore);
             owner = Owner::CPU;
@@ -547,7 +565,15 @@ class GSDiligentBackend final : public GSRasterBackend
     {
         try
         {
+            if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                std::fprintf(lf, "[hm-vk-worker] creating GSDiligentDevice api=%d\n", int(api));
+                std::fclose(lf);
+            }
             gpu = std::make_unique<GSDiligentDevice>(api);
+            if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                std::fprintf(lf, "[hm-vk-worker] GSDiligentDevice READY!\n");
+                std::fclose(lf);
+            }
             int rounding = std::fegetround();
             // Own a bounded ordered burst so queue locks and notifications are
             // amortized across draws. Invoke tickets complete only after every
@@ -604,6 +630,12 @@ class GSDiligentBackend final : public GSRasterBackend
         {
             std::lock_guard lock(queueMutex);
             failure = std::current_exception();
+            if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+                try { std::rethrow_exception(failure); }
+                catch (const std::exception &e) { std::fprintf(lf, "[hm-vk-worker] EXCEPTION: %s\n", e.what()); }
+                catch (...) { std::fprintf(lf, "[hm-vk-worker] UNKNOWN EXCEPTION\n"); }
+                std::fclose(lf);
+            }
             count = 0;
             progress.notify_all();
         }
