@@ -20,7 +20,7 @@ print("[diligent] OK: copied 5 DiligentGS files into PS2Recomp")
 cm = rt / "CMakeLists.txt"
 cms = cm.read_text(encoding="utf-8")
 if "PS2X_ENABLE_DILIGENT_GS" not in cms:
-    opt_line = 'option(PS2X_ENABLE_DILIGENT_GS "Build Diligent GS GPU backend" OFF)\n'
+    opt_line = 'option(PS2X_ENABLE_DILIGENT_GS "Build Diligent GS GPU backend" ON)\n'
     cms = opt_line + cms
 if "gs_diligent_backend.cpp" not in cms:
     anchor = "    src/lib/gs/gs_cpu_backend.cpp\n"
@@ -33,7 +33,9 @@ if "ps2x_add_diligent_gs" not in cms:
         "\nif(PS2X_ENABLE_DILIGENT_GS)\n"
         "    include(cmake/DiligentGS.cmake)\n"
         "    ps2x_add_diligent_gs()\n"
+        "    message(STATUS \"[hm-diligent] DiligentGS Vulkan ENABLED\")\n"
         "    target_link_libraries(ps2_runtime PRIVATE ps2_gs_gpu)\n"
+        "    target_compile_definitions(ps2_runtime PRIVATE PS2X_HAS_DILIGENT_GS=1)\n"
         "endif()\n"
     )
     anchor2 = "target_link_libraries(ps2EntryRunner"
