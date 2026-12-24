@@ -16,6 +16,8 @@ PresentationFrame ComposeGSPresentation(const GSPresentationRequest &, const GSD
 class GSCpuBackend final : public GSRasterBackend
 {
 public:
+    void SetAsync(bool) {}
+    void SetDisplayRegisters(const void *) {}
     GSCpuBackend();
 
     void Initialize(uint8_t *vram, uint32_t vramSize) override;
