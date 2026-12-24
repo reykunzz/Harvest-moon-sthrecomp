@@ -76,6 +76,7 @@ namespace {
 std::mutex g_mtx;
 const HmPcsx2GsApi *g_api = nullptr;
 std::atomic<bool> g_active{false};
+std::atomic<bool> g_opening{false};
 std::string g_resources_dir;
 std::string g_cache_dir;
 uint64_t g_gif_calls = 0;
@@ -185,6 +186,10 @@ extern "C" bool hm_pcsx2gs_is_active() {
     return g_active.load(std::memory_order_acquire);
 }
 
+extern "C" bool hm_pcsx2gs_is_opening_or_active() {
+    return g_active.load(std::memory_order_acquire) || g_opening.load(std::memory_order_acquire);
+}
+
 extern "C" bool hm_pcsx2gs_try_open(void *nativeWindow, uint32_t width, uint32_t height, float scale, uint32_t stretch) {
     std::lock_guard<std::mutex> lk(g_mtx);
     if (g_active.load(std::memory_order_relaxed)) return true;
@@ -241,7 +246,10 @@ extern "C" bool hm_pcsx2gs_try_open(void *nativeWindow, uint32_t width, uint32_t
     __android_log_print(ANDROID_LOG_INFO, "hm-vk", "Opening libpcsx2gs.so win=%p %ux%u scale=%.1f stretch=%u res=%s",
                         nativeWindow, width, height, p.scale, p.stretch, p.resources);
 
-    if (g_api->open(&p) != 0) {
+    g_opening.store(true, std::memory_order_release);
+    const int open_ok = g_api->open(&p);
+    g_opening.store(false, std::memory_order_release);
+    if (open_ok != 0) {
         hm_install_crash_handler();
         g_active.store(true, std::memory_order_release);
         __android_log_print(ANDROID_LOG_INFO, "hm-vk", "libpcsx2gs.so ACTIVE (GPU rendering ON!)");
@@ -280,6 +288,7 @@ extern "C" void hm_pcsx2gs_vsync(uint64_t pmode, uint64_t dispfb1, uint64_t disp
     if (!g_active.load(std::memory_order_acquire) || !g_api || !g_api->vsync) return;
     HmPcsx2GsPrivRegs r{};
     r.regset1[0] = pmode;
+    r.regset1[2] = 0x3u;
     r.regset1[7] = dispfb1;
     r.regset1[8] = display1;
     r.regset1[9] = dispfb2;

@@ -7,7 +7,7 @@ if gf.exists():
     if "hm_pcsx2gs_is_active" not in s:
         decl = (
             "#include <cstdint>\n#ifdef __ANDROID__\n"
-            "extern \"C\" bool hm_pcsx2gs_is_active();\n"
+            "extern \"C\" bool hm_pcsx2gs_is_active();\nextern \"C\" bool hm_pcsx2gs_is_opening_or_active();\n"
             "extern \"C\" void hm_pcsx2gs_gif(const uint8_t *data, uint32_t sizeBytes);\n"
             "extern \"C\" void hm_pcsx2gs_reset();\n"
             "#endif\n"
@@ -18,7 +18,7 @@ if gf.exists():
         gif_hook = (
             gif_sig + "\n"
             "#ifdef __ANDROID__\n"
-            "    if (hm_pcsx2gs_is_active())\n"
+            "    if (hm_pcsx2gs_is_opening_or_active())\n"
             "    {\n"
             "        hm_pcsx2gs_gif(data, sizeBytes);\n"
             "        return;\n"
