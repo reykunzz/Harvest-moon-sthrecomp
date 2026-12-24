@@ -194,9 +194,30 @@ namespace
 GS::GS()
     : m_backend(std::make_unique<GSCpuBackend>())
 {
+    auto hm_log = [](const char *msg) {
+        std::fprintf(stderr, "%s\n", msg);
+        if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+            std::fprintf(lf, "%s\n", msg);
+            std::fclose(lf);
+        }
+    };
 #ifdef PS2X_HAS_DILIGENT_GS
-    if (const char *api = std::getenv("PS2_GS_GPU"); api && *api)
-        m_backend = CreateDiligentGSBackend(api);
+    try {
+        auto gpu = CreateDiligentGSBackend("vulkan");
+        if (gpu) {
+            hm_log("[hm-diligent] Vulkan GS backend ACTIVE!");
+            m_backend = std::move(gpu);
+        } else {
+            hm_log("[hm-diligent] CreateDiligentGSBackend returned null -> CPU GS");
+        }
+    } catch (const std::exception &e) {
+        std::string msg = std::string("[hm-diligent] Vulkan init FAILED -> CPU GS: ") + e.what();
+        hm_log(msg.c_str());
+    } catch (...) {
+        hm_log("[hm-diligent] Vulkan init FAILED (unknown exception) -> CPU GS");
+    }
+#else
+    hm_log("[hm-diligent] PS2X_HAS_DILIGENT_GS NOT DEFINED -> pure CPU GS");
 #endif
     reset();
 }
