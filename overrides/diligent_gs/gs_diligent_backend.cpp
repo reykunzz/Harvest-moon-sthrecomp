@@ -500,6 +500,14 @@ class GSDiligentBackend final : public GSRasterBackend
                       hm_vk_log(b); }
                 }
             }
+            if (draw.state.context.frame.psm == 2u && draw.state.context.frame.fbp == 337u) {
+                static uint64_t hmSkipCt16 = 0;
+                if ((++hmSkipCt16 % 5000) == 1) {
+                    char sb[128]; std::snprintf(sb, sizeof(sb), "[hm-vk-skip-ct16] skipped=%llu\n", (unsigned long long)hmSkipCt16);
+                    hm_vk_log(sb);
+                }
+                return;
+            }
             cpu.Submit(draw);
             if (profiling) ProfileFallback(draw, Elapsed(cpuStart), reason, downloadsBefore, downloadNsBefore);
             owner = Owner::CPU;
@@ -811,7 +819,7 @@ public:
                     }
                 }
                 int cpuNz = -1; int cpuMx = -1;
-                if (owner != Owner::CPU && gpuPresentation) {
+                if (false && owner != Owner::CPU && gpuPresentation) {
                     EnsureCPU(CpuUse::Debug);
                     auto ref = cpu.Present(request);
                     cpuNz = 0; cpuMx = 0;
