@@ -146,7 +146,7 @@ class GSDiligentBackend final : public GSRasterBackend
     uint64_t uploadNs = 0, readbackNs = 0, cpuNs = 0, submitNs = 0, overflowNs = 0;
     Clock::time_point profileStart = Clock::now();
     bool gpuPresentation = [] { const char *p = std::getenv("PS2_GS_GPU_PRESENT"); return !p || std::strcmp(p, "0") != 0; }();
-    const bool deferredPresentation = [] { const char *p = std::getenv("PS2_GS_GPU_ASYNC_PRESENT"); return !p || std::strcmp(p, "0") != 0; }();
+    const bool deferredPresentation = [] { const char *p = std::getenv("PS2_GS_GPU_ASYNC_PRESENT"); return p && std::strcmp(p, "1") == 0; }();
     const bool comparePresentation = [] { const char *p = std::getenv("PS2_GS_GPU_PRESENT_COMPARE"); return p && std::strcmp(p, "1") == 0; }();
     uint64_t presentationSequence = 0, presentationChecks = 0;
     uint64_t deferredCompletions = 0, deferredPendingPolls = 0;
@@ -810,11 +810,22 @@ public:
                         if (mx > 0) { ++nzPx; if (mx > maxRgb) maxRgb = mx; }
                     }
                 }
-                std::snprintf(b, sizeof(b), "[hm-vk-stat %p] present=%llu gpuDraws=%llu cpuDraws=%llu up=%llu rb=%llu owner=%d nzPx=%u maxRgb=%u sz=%ux%u fbp=%u\n",
+                int cpuNz = -1; int cpuMx = -1;
+                if (owner != Owner::CPU && gpuPresentation) {
+                    EnsureCPU(CpuUse::Debug);
+                    auto ref = cpu.Present(request);
+                    cpuNz = 0; cpuMx = 0;
+                    const size_t rn = ref.pixels.size();
+                    for (size_t i = 0; i + 3 < rn; i += 4) {
+                        const int mx = std::max({ref.pixels[i], ref.pixels[i+1], ref.pixels[i+2]});
+                        if (mx > 0) { ++cpuNz; if (mx > cpuMx) cpuMx = mx; }
+                    }
+                }
+                std::snprintf(b, sizeof(b), "[hm-vk-stat %p] present=%llu gpuDraws=%llu cpuDraws=%llu up=%llu rb=%llu owner=%d nzPx=%u maxRgb=%u cpuNz=%d cpuMx=%d sz=%ux%u fbp=%u\n",
                     (void*)this, (unsigned long long)presentationSequence,
                     (unsigned long long)gpuDraws.load(), (unsigned long long)cpuDraws.load(),
                     (unsigned long long)uploads.load(), (unsigned long long)readbacks.load(),
-                    int(owner), nzPx, (unsigned)maxRgb, frame.width, frame.height, frame.displayFbp);
+                    int(owner), nzPx, (unsigned)maxRgb, cpuNz, cpuMx, frame.width, frame.height, frame.displayFbp);
                 hm_vk_log(b, true);
             }
             ReportProfile();

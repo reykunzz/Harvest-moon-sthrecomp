@@ -58,7 +58,7 @@ constexpr uint32_t BatchCapacity = 1024; // local: was 128; fewer dispatches and
 // projected texel coordinates below 6.57e8 (including edge extrapolation),
 // safely inside signed 32-bit sampling coordinates and far from the shader's
 // 1e-8 zero-Q rule. Distant geometry may legitimately have Q below 0.001.
-constexpr float MinimumTextureQ = 0.0001f;
+constexpr float MinimumTextureQ = 0.000001f;
 static_assert(BatchCapacity <= 65536 && BatchCapacity % 2 == 0); // Two 16-bit indices per GPU word.
 constexpr uint32_t MaxTiles = 128 * 128; // 2048 x 2048, 16-pixel tiles.
 // CT32/CT24 non-aliasing scissor footprints span at most 512 GS pages;
