@@ -191,6 +191,8 @@ namespace
 }
 
 
+static bool s_hm_vulkan_active = false;
+
 GS::GS()
     : m_backend(std::make_unique<GSCpuBackend>())
 {
@@ -207,6 +209,7 @@ GS::GS()
         if (gpu) {
             hm_log("[hm-diligent] Vulkan GS backend ACTIVE!");
             m_backend = std::move(gpu);
+            s_hm_vulkan_active = true;
         } else {
             hm_log("[hm-diligent] CreateDiligentGSBackend returned null -> CPU GS");
         }
@@ -1975,6 +1978,15 @@ uint32_t GS::consumeLocalToHostBytes(uint8_t *dst, uint32_t maxBytes)
 
 void GS::setRasterBackend(std::unique_ptr<GSRasterBackend> backend)
 {
+#ifdef PS2X_HAS_DILIGENT_GS
+    if (m_backend && s_hm_vulkan_active) {
+        if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
+            std::fprintf(lf, "[hm-diligent] BLOCKED setRasterBackend(%p) — keeping Vulkan DiligentGS!\n", (void*)backend.get());
+            std::fclose(lf);
+        }
+        return;
+    }
+#endif
     if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log", "a")) {
         std::fprintf(lf, "[hm-diligent] GS::setRasterBackend called! backend=%p\n", (void*)backend.get());
         std::fclose(lf);
