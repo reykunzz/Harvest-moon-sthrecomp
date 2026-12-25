@@ -490,11 +490,13 @@ class GSDiligentBackend final : public GSRasterBackend
                 if (!hmLastReason || std::strcmp(hmLastReason, reason) != 0 || (hmFbCount % 1000) == 0) {
                     hmLastReason = reason;
                     { char b[256]; const auto &c = draw.state.context;
-                      std::snprintf(b, sizeof(b), "[hm-vk-fb] count=%llu reason=%s prim=%u fbp=%u zbp=%u psm=0x%x test=0x%llx\n",
+                      const auto &v0 = draw.vertices[0]; const auto &v1 = draw.vertices[1]; const auto &v2 = draw.vertices[draw.vertexCount > 2 ? 2 : 1];
+                      std::snprintf(b, sizeof(b), "[hm-vk-fb] count=%llu reason=%s prim=%u fbp=%u zbp=%u psm=0x%x test=0x%llx fst=%u q=%.5f,%.5f,%.5f s=%.2f,%.2f t=%.2f,%.2f\n",
                           (unsigned long long)hmFbCount, reason ? reason : "null",
                           (unsigned)draw.state.prim.type, (unsigned)c.frame.fbp,
                           (unsigned)c.zbuf.zbp, (unsigned)c.frame.psm,
-                          (unsigned long long)c.test);
+                          (unsigned long long)c.test, (unsigned)draw.state.prim.fst,
+                          v0.q, v1.q, v2.q, v0.s, v1.s, v0.t, v1.t);
                       hm_vk_log(b); }
                 }
             }
@@ -800,12 +802,19 @@ public:
             }
             if ((++presentationSequence % 60) == 1) {
                 char b[256];
-                std::snprintf(b, sizeof(b), "[hm-vk-stat %p] present=%llu gpuDraws=%llu cpuDraws=%llu roundFb=%llu up=%llu rb=%llu owner=%d gpuPres=%d\n",
+                uint32_t nzPx = 0; uint8_t maxRgb = 0;
+                if (frame) {
+                    const size_t n = frame.pixels.size();
+                    for (size_t i = 0; i + 3 < n; i += 4) {
+                        const uint8_t mx = std::max({frame.pixels[i], frame.pixels[i+1], frame.pixels[i+2]});
+                        if (mx > 0) { ++nzPx; if (mx > maxRgb) maxRgb = mx; }
+                    }
+                }
+                std::snprintf(b, sizeof(b), "[hm-vk-stat %p] present=%llu gpuDraws=%llu cpuDraws=%llu up=%llu rb=%llu owner=%d nzPx=%u maxRgb=%u sz=%ux%u fbp=%u\n",
                     (void*)this, (unsigned long long)presentationSequence,
                     (unsigned long long)gpuDraws.load(), (unsigned long long)cpuDraws.load(),
-                    (unsigned long long)roundingFallbacks.load(),
                     (unsigned long long)uploads.load(), (unsigned long long)readbacks.load(),
-                    int(owner), int(gpuPresentation));
+                    int(owner), nzPx, (unsigned)maxRgb, frame.width, frame.height, frame.displayFbp);
                 hm_vk_log(b, true);
             }
             ReportProfile();
