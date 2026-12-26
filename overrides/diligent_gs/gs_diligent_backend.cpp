@@ -476,6 +476,33 @@ class GSDiligentBackend final : public GSRasterBackend
             MarkGpuWrites(c, method != 0 && (method >= 2 || !c.zbuf.zmask));
             owner = Owner::GPU;
             ++gpuDraws;
+            if (gpuDraws.load() > 2000) {
+                static uint64_t hmZrgb = 0, hmNzRgb = 0, hmFbp0 = 0, hmFbp70 = 0, hmFbpOther = 0;
+                static bool hmSampledNz = false;
+                const auto &v0 = draw.vertices[0];
+                const bool isNz = (v0.r || v0.g || v0.b);
+                if (isNz) ++hmNzRgb; else ++hmZrgb;
+                if (c.frame.fbp == 0u) ++hmFbp0;
+                else if (c.frame.fbp == 70u) ++hmFbp70;
+                else ++hmFbpOther;
+                if (isNz && !hmSampledNz) {
+                    hmSampledNz = true;
+                    char sb[256];
+                    std::snprintf(sb, sizeof(sb), "[hm-3d] NZ-SAMPLE prim=%u fbp=%u zbp=%u tme=%u tfx=%u abe=%u test=0x%llx rgba=%u,%u,%u,%u xy=%.1f,%.1f ofxy=%u,%u\n",
+                        (unsigned)draw.state.prim.type, (unsigned)c.frame.fbp, (unsigned)c.zbuf.zbp,
+                        (unsigned)draw.state.prim.tme, (unsigned)c.tex0.tfx, (unsigned)draw.state.prim.abe,
+                        (unsigned long long)c.test, (unsigned)v0.r, (unsigned)v0.g, (unsigned)v0.b, (unsigned)v0.a,
+                        v0.x, v0.y, (unsigned)(c.xyoffset.ofx >> 4), (unsigned)(c.xyoffset.ofy >> 4));
+                    hm_vk_log(sb);
+                }
+                if (((hmZrgb + hmNzRgb) % 50000) == 1) {
+                    char cb[256];
+                    std::snprintf(cb, sizeof(cb), "[hm-3d] RGB zRgb=%llu nzRgb=%llu fbp0=%llu fbp70=%llu other=%llu\n",
+                        (unsigned long long)hmZrgb, (unsigned long long)hmNzRgb,
+                        (unsigned long long)hmFbp0, (unsigned long long)hmFbp70, (unsigned long long)hmFbpOther);
+                    hm_vk_log(cb);
+                }
+            }
             if (gpuDraws.load() > 2000 && gpuDraws.load() <= 2012) {
                 const auto &v0 = draw.vertices[0];
                 char pb[256];
