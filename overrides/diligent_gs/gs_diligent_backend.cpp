@@ -477,11 +477,27 @@ class GSDiligentBackend final : public GSRasterBackend
             owner = Owner::GPU;
             ++gpuDraws;
             if (gpuDraws.load() > 2000) {
-                static uint64_t hmZrgb = 0, hmNzRgb = 0, hmFbp0 = 0, hmFbp70 = 0, hmFbpOther = 0;
-                static bool hmSampledNz = false;
+                static uint64_t hmZrgb = 0, hmNzRgb = 0, hmFbp0 = 0, hmFbp70 = 0, hmFbpOther = 0, hmInScr = 0;
+                static uint32_t hmMaxRgb = 0;
+                static bool hmSampledNz = false, hmSampledBright = false;
                 const auto &v0 = draw.vertices[0];
                 const bool isNz = (v0.r || v0.g || v0.b);
                 if (isNz) ++hmNzRgb; else ++hmZrgb;
+                const uint32_t mx = std::max({(uint32_t)v0.r, (uint32_t)v0.g, (uint32_t)v0.b});
+                if (mx > hmMaxRgb) hmMaxRgb = mx;
+                const float sx = v0.x - float(c.xyoffset.ofx >> 4), sy = v0.y - float(c.xyoffset.ofy >> 4);
+                const bool inScr = (sx >= 0.f && sx <= 640.f && sy >= 0.f && sy <= 224.f);
+                if (inScr) ++hmInScr;
+                if (inScr && mx >= 20 && !hmSampledBright) {
+                    hmSampledBright = true;
+                    char bb[256];
+                    std::snprintf(bb, sizeof(bb), "[hm-3d] BRIGHT fbp=%u zbp=%u prim=%u tme=%u tfx=%u abe=%u test=0x%llx rgba=%u,%u,%u,%u sxy=%.1f,%.1f z=0x%llx\n",
+                        (unsigned)c.frame.fbp, (unsigned)c.zbuf.zbp, (unsigned)draw.state.prim.type,
+                        (unsigned)draw.state.prim.tme, (unsigned)c.tex0.tfx, (unsigned)draw.state.prim.abe,
+                        (unsigned long long)c.test, (unsigned)v0.r, (unsigned)v0.g, (unsigned)v0.b, (unsigned)v0.a,
+                        sx, sy, (unsigned long long)v0.z);
+                    hm_vk_log(bb);
+                }
                 if (c.frame.fbp == 0u) ++hmFbp0;
                 else if (c.frame.fbp == 70u) ++hmFbp70;
                 else ++hmFbpOther;
@@ -497,9 +513,10 @@ class GSDiligentBackend final : public GSRasterBackend
                 }
                 if (((hmZrgb + hmNzRgb) % 50000) == 1) {
                     char cb[256];
-                    std::snprintf(cb, sizeof(cb), "[hm-3d] RGB zRgb=%llu nzRgb=%llu fbp0=%llu fbp70=%llu other=%llu\n",
+                    std::snprintf(cb, sizeof(cb), "[hm-3d] RGB z=%llu nz=%llu max=%u inScr=%llu fbp0=%llu fbp70=%llu\n",
                         (unsigned long long)hmZrgb, (unsigned long long)hmNzRgb,
-                        (unsigned long long)hmFbp0, (unsigned long long)hmFbp70, (unsigned long long)hmFbpOther);
+                        hmMaxRgb, (unsigned long long)hmInScr,
+                        (unsigned long long)hmFbp0, (unsigned long long)hmFbp70);
                     hm_vk_log(cb);
                 }
             }
