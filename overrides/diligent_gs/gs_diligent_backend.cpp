@@ -467,6 +467,7 @@ class GSDiligentBackend final : public GSRasterBackend
                 // GPU memory is already current. DrawPrimitive validates the
                 // complete packet before enqueueing; rejection is untouched.
                 // Avoid preparing the same packet twice on every normal draw.
+            {
                 GSPrimitiveBatch hmDraw = draw;
                 {
                     const auto &hc = hmDraw.state.context;
@@ -488,6 +489,7 @@ class GSDiligentBackend final : public GSRasterBackend
                     }
                 }
                 submitted = gpu->DrawPrimitive(hmDraw, false, &reason, palette);
+            }
         }
         if (submitted)
         {
