@@ -25,6 +25,18 @@
 #include <utility>
 
 
+static std::atomic<bool> g_hm_z_bypass{false};
+static void hm_poll_vk_toggles() {
+    FILE *cf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_config.ini", "r");
+    if (!cf) return;
+    char line[128]; bool zb = false;
+    while (std::fgets(line, sizeof(line), cf)) {
+        if (std::strstr(line, "z_bypass=1") != nullptr) zb = true;
+    }
+    std::fclose(cf);
+    g_hm_z_bypass.store(zb, std::memory_order_relaxed);
+}
+
 static void hm_vk_log(const char *msg, bool alsoBoot = false) {
     int fd = ::open("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd >= 0) { ::write(fd, msg, std::strlen(msg)); ::close(fd); }
@@ -467,7 +479,17 @@ class GSDiligentBackend final : public GSRasterBackend
                 // GPU memory is already current. DrawPrimitive validates the
                 // complete packet before enqueueing; rejection is untouched.
                 // Avoid preparing the same packet twice on every normal draw.
-                submitted = gpu->DrawPrimitive(draw, false, &reason, palette);
+            {
+                if (g_hm_z_bypass.load(std::memory_order_relaxed) &&
+                    (draw.state.context.frame.fbp == 0u || draw.state.context.frame.fbp == 70u)) {
+                    GSPrimitiveBatch hmZDraw = draw;
+                    hmZDraw.state.context.test = (hmZDraw.state.context.test & ~(3ull << 17)) | (1ull << 17);
+                    submitted = gpu->DrawPrimitive(hmZDraw, false, &reason, palette);
+                    // z_bypass applied
+                } else {
+                    submitted = gpu->DrawPrimitive(draw, false, &reason, palette);
+                }
+            }
         }
         if (submitted)
         {
@@ -864,6 +886,7 @@ public:
                 }
             }
             if ((++presentationSequence % 30) == 1) {
+                hm_poll_vk_toggles();
                 char b[256];
                 uint32_t nzPx = 0; uint8_t maxRgb = 0;
                 if (frame) {

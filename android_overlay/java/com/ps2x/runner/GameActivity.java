@@ -440,10 +440,52 @@ public class GameActivity extends NativeActivity {
     private Runnable hmLogRunnable;
     private TextView hmLogText;
     private TextView hmBackendBtn;
+    private TextView hmZBypassBtn;
     private FrameLayout hmLogPanel;
     private static final String HM_CFG_PATH = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_config.ini";
     private static final String HM_VK_LOG = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log";
     private static final String HM_BOOT_LOG = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log";
+
+
+    private boolean hmReadKeyBool(String key) {
+        try {
+            File f = new File(HM_CFG_PATH);
+            if (!f.exists()) return false;
+            BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.trim().equals(key + "=1")) { br.close(); return true; }
+                if (line.trim().equals(key + "=0")) { br.close(); return false; }
+            }
+            br.close();
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private void hmWriteKey(String key, String val) {
+        try {
+            File f = new File(HM_CFG_PATH);
+            List<String> lines = new ArrayList<>();
+            boolean found = false;
+            if (f.exists()) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.startsWith(key + "=")) { lines.add(key + "=" + val); found = true; }
+                    else lines.add(line);
+                }
+                br.close();
+            }
+            if (!found) lines.add(key + "=" + val);
+            StringBuilder sb = new StringBuilder();
+            for (String l : lines) sb.append(l).append("\n");
+            FileOutputStream fos = new FileOutputStream(f, false);
+            fos.write(sb.toString().getBytes("UTF-8"));
+            fos.close();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Gagal simpan config: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
 
     private String hmReadBackend() {
         try {
@@ -588,6 +630,17 @@ public class GameActivity extends NativeActivity {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         bp2.setMargins(0, 0, dp(6), 0);
         btns.addView(hmBackendBtn, bp2);
+
+        hmZBypassBtn = hmMakePill(hmReadKeyBool("z_bypass") ? "Z: BYP" : "Z: NORM", 0xFFD97706, v -> {
+            boolean next = !hmReadKeyBool("z_bypass");
+            hmWriteKey("z_bypass", next ? "1" : "0");
+            hmZBypassBtn.setText(next ? "Z: BYP" : "Z: NORM");
+            Toast.makeText(this, next ? "Z-TEST BYPASS ON (live!)" : "Z-TEST NORMAL (live!)", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams zp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        zp.setMargins(0, 0, dp(6), 0);
+        btns.addView(hmZBypassBtn, zp);
 
         TextView closeBtn = hmMakePill("TUTUP", 0xFF475569, v -> hmLogPanel.setVisibility(View.GONE));
         btns.addView(closeBtn);
