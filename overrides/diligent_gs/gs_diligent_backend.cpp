@@ -467,7 +467,27 @@ class GSDiligentBackend final : public GSRasterBackend
                 // GPU memory is already current. DrawPrimitive validates the
                 // complete packet before enqueueing; rejection is untouched.
                 // Avoid preparing the same packet twice on every normal draw.
-                submitted = gpu->DrawPrimitive(draw, false, &reason, palette);
+                GSPrimitiveBatch hmDraw = draw;
+                {
+                    const auto &hc = hmDraw.state.context;
+                    if (hmDraw.state.prim.tme && hc.tex0.tfx == 0 && (hc.frame.fbp == 0u || hc.frame.fbp == 70u)) {
+                        bool allZero = true;
+                        for (uint32_t vi = 0; vi < hmDraw.vertexCount && vi < 3u; ++vi) {
+                            if (hmDraw.vertices[vi].r || hmDraw.vertices[vi].g || hmDraw.vertices[vi].b) { allZero = false; break; }
+                        }
+                        if (allZero) {
+                            for (uint32_t vi = 0; vi < hmDraw.vertexCount && vi < 3u; ++vi) {
+                                hmDraw.vertices[vi].r = 128; hmDraw.vertices[vi].g = 128; hmDraw.vertices[vi].b = 128;
+                            }
+                            static uint64_t hmZeroCnt = 0;
+                            if ((++hmZeroCnt % 2000) == 1) {
+                                char zb[128]; std::snprintf(zb, sizeof(zb), "[hm-3d] zero-rgb neutralized=%llu fbp=%u tfx=%u\n", (unsigned long long)hmZeroCnt, (unsigned)hc.frame.fbp, (unsigned)hc.tex0.tfx);
+                                hm_vk_log(zb);
+                            }
+                        }
+                    }
+                }
+                submitted = gpu->DrawPrimitive(hmDraw, false, &reason, palette);
         }
         if (submitted)
         {
