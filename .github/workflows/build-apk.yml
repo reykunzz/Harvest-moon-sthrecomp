@@ -43,8 +43,8 @@ jobs:
       - name: Cache FetchContent (_deps/raylib)
         uses: actions/cache@v4
         with:
-          path: PS2Recomp/android/app/.cxx/Release/*/arm64-v8a/_deps
-          key: android-arm64-release-deps-v2-${{ hashFiles('overrides/diligent_gs/DiligentGS.cmake', 'overrides/diligent_gs/diligent-lost-fences.patch') }}
+          path: PS2Recomp/android/app/.cxx/RelWithDebInfo/*/arm64-v8a/_deps
+          key: android-arm64-relwithdebinfo-deps-v3-${{ hashFiles('overrides/diligent_gs/DiligentGS.cmake', 'overrides/diligent_gs/diligent-lost-fences.patch') }}
 
 
       - name: Copy recompiled sources, overlay & patch main.cpp
