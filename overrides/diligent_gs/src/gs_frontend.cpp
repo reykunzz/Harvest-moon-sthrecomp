@@ -1571,6 +1571,45 @@ void GS::writeRegisterUnlocked(uint8_t regAddr, uint64_t value)
         vtx.u = m_curU;
         vtx.v = m_curV;
         vtx.fog = m_curFog;
+        {
+            static uint64_t s_hm_k = 0;
+            static uint64_t s_hm_tri = 0;
+            static float s_minx = 1e9f, s_maxx = -1e9f, s_miny = 1e9f, s_maxy = -1e9f;
+            static double s_minz = 1e30, s_maxz = -1e30;
+            static int s_dumped = 0;
+            ++s_hm_k;
+            const int pt = static_cast<int>(m_prim.type);
+            if (pt >= 3 && pt <= 5) {
+                ++s_hm_tri;
+                if (s_hm_tri > 200000 && s_hm_tri <= 220000) {
+                    const float sx = vtx.x - static_cast<float>(m_ctx[0].xyoffset.ofx) / 16.0f;
+                    const float sy = vtx.y - static_cast<float>(m_ctx[0].xyoffset.ofy) / 16.0f;
+                    if (sx < s_minx) s_minx = sx;
+                    if (sx > s_maxx) s_maxx = sx;
+                    if (sy < s_miny) s_miny = sy;
+                    if (sy > s_maxy) s_maxy = sy;
+                    if (vtx.z < s_minz) s_minz = vtx.z;
+                    if (vtx.z > s_maxz) s_maxz = vtx.z;
+                    if ((s_hm_tri % 2000) == 0 && s_dumped < 8) {
+                        ++s_dumped;
+                        if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log", "a")) {
+                            std::fprintf(lf, "[hm-vtx] k=%llu pt=%d sx=%.1f sy=%.1f z=%.0f q=%.6f st=(%.3f,%.3f) rgba=(%u,%u,%u,%u) off0=(%u,%u) off1=(%u,%u)\n",
+                                (unsigned long long)s_hm_tri, pt, sx, sy, vtx.z, vtx.q, vtx.s, vtx.t,
+                                (unsigned)vtx.r, (unsigned)vtx.g, (unsigned)vtx.b, (unsigned)vtx.a,
+                                (unsigned)m_ctx[0].xyoffset.ofx, (unsigned)m_ctx[0].xyoffset.ofy,
+                                (unsigned)m_ctx[1].xyoffset.ofx, (unsigned)m_ctx[1].xyoffset.ofy);
+                            std::fclose(lf);
+                        }
+                    }
+                } else if (s_hm_tri == 220001) {
+                    if (FILE *lf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log", "a")) {
+                        std::fprintf(lf, "[hm-vtx-rng] x=[%.1f..%.1f] y=[%.1f..%.1f] z=[%.0f..%.0f]\n",
+                            s_minx, s_maxx, s_miny, s_maxy, s_minz, s_maxz);
+                        std::fclose(lf);
+                    }
+                }
+            }
+        }
         vertexKick(regAddr == GS_REG_XYZ2);
         break;
     }

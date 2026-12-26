@@ -666,7 +666,7 @@ public class GameActivity extends NativeActivity {
         ap.setMargins(0, 0, dp(6), 0);
         btns.addView(hmAbBtn, ap);
 
-        TextView closeBtn = hmMakePill("TUTUP", 0xFF475569, v -> hmLogPanel.setVisibility(View.GONE));
+        TextView closeBtn = hmMakePill("TUTUP", 0xFF475569, v -> hmLogPanel.setVisibility(View.GONE)); closeBtn.setSingleLine(true);
         btns.addView(closeBtn);
         inner.addView(btns);
 
@@ -686,6 +686,8 @@ public class GameActivity extends NativeActivity {
 
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(420), dp(220), Gravity.TOP | Gravity.START);
         plp.setMargins(dp(10), dp(10), dp(10), dp(10));
+                plp.width = dp(430);
+        plp.topMargin = dp(52);
         root.addView(hmLogPanel, plp);
 
         hmLogHandler = new Handler(Looper.getMainLooper());
