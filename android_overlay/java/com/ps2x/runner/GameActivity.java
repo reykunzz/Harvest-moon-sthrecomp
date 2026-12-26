@@ -1,4 +1,15 @@
 package com.ps2x.runner;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.ScrollView;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
+
 
 import android.app.ActivityManager;
 import android.app.Dialog;
@@ -128,6 +139,7 @@ public class GameActivity extends NativeActivity {
         topRightBar.addView(doneEditPill, dLp);
 
         // Frosted Settings Gear button (replaces Edit pill)
+        hmSetupLogOverlay(overlayRoot, topRightBar);
         FrameLayout gearBtn = makeFrostedCircleBtn("gear", v -> showSettingsMenu());
         topRightBar.addView(gearBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
@@ -423,4 +435,192 @@ public class GameActivity extends NativeActivity {
             }
         }
     }
+
+    private Handler hmLogHandler;
+    private Runnable hmLogRunnable;
+    private TextView hmLogText;
+    private TextView hmBackendBtn;
+    private FrameLayout hmLogPanel;
+    private static final String HM_CFG_PATH = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_config.ini";
+    private static final String HM_VK_LOG = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log";
+    private static final String HM_BOOT_LOG = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_boot.log";
+
+    private String hmReadBackend() {
+        try {
+            File f = new File(HM_CFG_PATH);
+            if (!f.exists()) return "vulkan";
+            BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.trim().equals("gs_backend=cpu")) { br.close(); return "cpu"; }
+                if (line.trim().equals("gs_backend=vulkan")) { br.close(); return "vulkan"; }
+            }
+            br.close();
+        } catch (Throwable ignored) {}
+        return "vulkan";
+    }
+
+    private void hmWriteBackend(String mode) {
+        try {
+            File f = new File(HM_CFG_PATH);
+            List<String> lines = new ArrayList<>();
+            boolean found = false;
+            if (f.exists()) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.startsWith("gs_backend=")) {
+                        lines.add("gs_backend=" + mode);
+                        found = true;
+                    } else {
+                        lines.add(line);
+                    }
+                }
+                br.close();
+            }
+            if (!found) lines.add("gs_backend=" + mode);
+            StringBuilder sb = new StringBuilder();
+            for (String l : lines) sb.append(l).append("\n");
+            FileOutputStream fos = new FileOutputStream(f, false);
+            fos.write(sb.toString().getBytes("UTF-8"));
+            fos.close();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Gagal simpan config: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private List<String> hmTailMatches(String path, String[] keys, int maxLines) {
+        List<String> out = new ArrayList<>();
+        try {
+            File f = new File(path);
+            if (!f.exists()) return out;
+            long len = f.length();
+            FileInputStream fis = new FileInputStream(f);
+            if (len > 131072) fis.skip(len - 131072);
+            BufferedReader br = new BufferedReader(new InputStreamReader(fis, "UTF-8"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                for (String k : keys) {
+                    if (line.contains(k)) { out.add(line); break; }
+                }
+            }
+            br.close();
+        } catch (Throwable ignored) {}
+        if (out.size() > maxLines) {
+            return out.subList(out.size() - maxLines, out.size());
+        }
+        return out;
+    }
+
+    private String hmBuildLogSnapshot() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== HM STH LIVE LOG | config=").append(hmReadBackend().toUpperCase()).append(" ===\n");
+        List<String> vkStat = hmTailMatches(HM_VK_LOG, new String[]{"[hm-vk-stat"}, 6);
+        List<String> vk3d = hmTailMatches(HM_VK_LOG, new String[]{"[hm-3d]", "EXCEPTION", "ERROR", "[hm-vk-skip-ct16]"}, 16);
+        List<String> vkFb = hmTailMatches(HM_VK_LOG, new String[]{"[hm-vk-fb]"}, 4);
+        List<String> boot = hmTailMatches(HM_BOOT_LOG, new String[]{"[hm-diligent]", "[HM_FADE]", "[HM_BUSY]", "[HM_DMA_SUB]", "[run:tick]"}, 8);
+        sb.append("--- BOOT/GAME ---\n");
+        for (String l : boot) sb.append(l).append("\n");
+        sb.append("--- VK STAT ---\n");
+        for (String l : vkStat) sb.append(l).append("\n");
+        sb.append("--- 3D / SKIP / ERR ---\n");
+        for (String l : vk3d) sb.append(l).append("\n");
+        sb.append("--- FALLBACK ---\n");
+        for (String l : vkFb) sb.append(l).append("\n");
+        return sb.toString();
+    }
+
+    private TextView hmMakePill(String text, int bgColor, View.OnClickListener onClick) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(10f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(dp(10), dp(6), dp(10), dp(6));
+        tv.setBackgroundColor(bgColor);
+        tv.setOnClickListener(onClick);
+        return tv;
+    }
+
+    private void hmSetupLogOverlay(FrameLayout root, LinearLayout topRightBar) {
+        TextView logBtn = hmMakePill("LOG", 0xCC1E293B, v -> {
+            if (hmLogPanel == null) return;
+            boolean show = hmLogPanel.getVisibility() != View.VISIBLE;
+            hmLogPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show && hmLogText != null) hmLogText.setText(hmBuildLogSnapshot());
+        });
+        LinearLayout.LayoutParams lbp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lbp.setMargins(0, 0, dp(8), 0);
+        topRightBar.addView(logBtn, lbp);
+
+        hmLogPanel = new FrameLayout(this);
+        hmLogPanel.setBackgroundColor(0xE00B1120);
+        hmLogPanel.setVisibility(View.GONE);
+
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView copyBtn = hmMakePill("SALIN", 0xFF059669, v -> {
+            String txt = hmBuildLogSnapshot();
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("hm_sth_log", txt));
+                Toast.makeText(this, "Log disalin! Tinggal paste.", Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.setMargins(0, 0, dp(6), 0);
+        btns.addView(copyBtn, cp);
+
+        hmBackendBtn = hmMakePill("GS: " + hmReadBackend().toUpperCase(), 0xFF2563EB, v -> {
+            String next = hmReadBackend().equals("vulkan") ? "cpu" : "vulkan";
+            hmWriteBackend(next);
+            hmBackendBtn.setText("GS: " + next.toUpperCase());
+            Toast.makeText(this, "Diubah ke " + next.toUpperCase() + " — restart app!", Toast.LENGTH_LONG).show();
+        });
+        LinearLayout.LayoutParams bp2 = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bp2.setMargins(0, 0, dp(6), 0);
+        btns.addView(hmBackendBtn, bp2);
+
+        TextView closeBtn = hmMakePill("TUTUP", 0xFF475569, v -> hmLogPanel.setVisibility(View.GONE));
+        btns.addView(closeBtn);
+        inner.addView(btns);
+
+        ScrollView sv = new ScrollView(this);
+        hmLogText = new TextView(this);
+        hmLogText.setTextColor(0xFFE2E8F0);
+        hmLogText.setTextSize(8.5f);
+        hmLogText.setTypeface(Typeface.MONOSPACE);
+        hmLogText.setPadding(0, dp(6), 0, 0);
+        sv.addView(hmLogText);
+        LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        inner.addView(sv, svp);
+
+        hmLogPanel.addView(inner, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(420), dp(220), Gravity.TOP | Gravity.START);
+        plp.setMargins(dp(10), dp(10), dp(10), dp(10));
+        root.addView(hmLogPanel, plp);
+
+        hmLogHandler = new Handler(Looper.getMainLooper());
+        hmLogRunnable = new Runnable() {
+            @Override public void run() {
+                if (hmLogPanel != null && hmLogPanel.getVisibility() == View.VISIBLE && hmLogText != null) {
+                    hmLogText.setText(hmBuildLogSnapshot());
+                }
+                if (hmLogHandler != null) hmLogHandler.postDelayed(this, 1000);
+            }
+        };
+        hmLogHandler.postDelayed(hmLogRunnable, 1000);
+    }
+
 }

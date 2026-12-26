@@ -476,6 +476,17 @@ class GSDiligentBackend final : public GSRasterBackend
             MarkGpuWrites(c, method != 0 && (method >= 2 || !c.zbuf.zmask));
             owner = Owner::GPU;
             ++gpuDraws;
+            if (gpuDraws.load() > 2000 && gpuDraws.load() <= 2012) {
+                const auto &v0 = draw.vertices[0];
+                char pb[256];
+                std::snprintf(pb, sizeof(pb), "[hm-3d] #%llu prim=%u fbp=%u fbw=%u zbp=%u psm=0x%x tme=%u abe=%u test=0x%llx rgba=%u,%u,%u,%u xy=%.1f,%.1f\n",
+                    (unsigned long long)gpuDraws.load(), (unsigned)draw.state.prim.type,
+                    (unsigned)c.frame.fbp, (unsigned)c.frame.fbw, (unsigned)c.zbuf.zbp, (unsigned)c.frame.psm,
+                    (unsigned)draw.state.prim.tme, (unsigned)draw.state.prim.abe,
+                    (unsigned long long)c.test,
+                    (unsigned)v0.r, (unsigned)v0.g, (unsigned)v0.b, (unsigned)v0.a, v0.x, v0.y);
+                hm_vk_log(pb);
+            }
         }
         else
         {

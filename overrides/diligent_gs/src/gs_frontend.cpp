@@ -191,6 +191,17 @@ namespace
 }
 
 
+static bool hm_wants_cpu_gs() {
+    FILE *cf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_config.ini", "r");
+    if (!cf) return false;
+    char line[128]; bool cpu = false;
+    while (std::fgets(line, sizeof(line), cf)) {
+        if (std::strstr(line, "gs_backend=cpu") != nullptr) { cpu = true; break; }
+    }
+    std::fclose(cf);
+    return cpu;
+}
+
 static bool s_hm_vulkan_active = false;
 
 GS::GS()
@@ -204,7 +215,9 @@ GS::GS()
         }
     };
 #ifdef PS2X_HAS_DILIGENT_GS
-    try {
+    if (hm_wants_cpu_gs()) {
+        hm_log("[hm-diligent] Config gs_backend=cpu -> pure CPU GS");
+    } else try {
         auto gpu = CreateDiligentGSBackend("vulkan");
         if (gpu) {
             hm_log("[hm-diligent] Vulkan GS backend ACTIVE!");
