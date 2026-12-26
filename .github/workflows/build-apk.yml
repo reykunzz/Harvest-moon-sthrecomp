@@ -76,6 +76,9 @@ jobs:
       - name: Speed up ps2EntryRunner compile
         run: |
           CCACHE_BIN="$(which ccache)"
+          echo "CMAKE_C_COMPILER_LAUNCHER=${CCACHE_BIN}" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_BIN}" >> "$GITHUB_ENV"
+          ccache -z || true
           echo "Menggunakan ccache di: $CCACHE_BIN"
 
           sed -i "s|'-DCMAKE_BUILD_TYPE=RelWithDebInfo'|'-DCMAKE_BUILD_TYPE=Release', '-DPS2X_ENABLE_DILIGENT_GS=ON', '-DCMAKE_C_COMPILER_LAUNCHER=${CCACHE_BIN}', '-DCMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_BIN}'|g" PS2Recomp/android/app/build.gradle
@@ -140,3 +143,7 @@ jobs:
         with:
           name: hm-sth-android-apk
           path: dist-apk/
+
+      - name: Show ccache stats
+        if: always()
+        run: ccache -s || true
