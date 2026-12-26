@@ -26,15 +26,21 @@
 
 
 static std::atomic<bool> g_hm_z_bypass{false};
+static std::atomic<bool> g_hm_tme_off{false};
+static std::atomic<bool> g_hm_ab_off{false};
 static void hm_poll_vk_toggles() {
     FILE *cf = std::fopen("/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_config.ini", "r");
     if (!cf) return;
-    char line[128]; bool zb = false;
+    char line[128]; bool zb = false, to = false, ao = false;
     while (std::fgets(line, sizeof(line), cf)) {
         if (std::strstr(line, "z_bypass=1") != nullptr) zb = true;
+        if (std::strstr(line, "tme_off=1") != nullptr) to = true;
+        if (std::strstr(line, "ab_off=1") != nullptr) ao = true;
     }
     std::fclose(cf);
     g_hm_z_bypass.store(zb, std::memory_order_relaxed);
+    g_hm_tme_off.store(to, std::memory_order_relaxed);
+    g_hm_ab_off.store(ao, std::memory_order_relaxed);
 }
 
 static void hm_vk_log(const char *msg, bool alsoBoot = false) {
@@ -480,10 +486,15 @@ class GSDiligentBackend final : public GSRasterBackend
                 // complete packet before enqueueing; rejection is untouched.
                 // Avoid preparing the same packet twice on every normal draw.
             {
-                if (g_hm_z_bypass.load(std::memory_order_relaxed) &&
+                const bool hmZb = g_hm_z_bypass.load(std::memory_order_relaxed);
+                const bool hmTo = g_hm_tme_off.load(std::memory_order_relaxed);
+                const bool hmAo = g_hm_ab_off.load(std::memory_order_relaxed);
+                if ((hmZb || hmTo || hmAo) &&
                     (draw.state.context.frame.fbp == 0u || draw.state.context.frame.fbp == 70u)) {
                     GSPrimitiveBatch hmZDraw = draw;
-                    hmZDraw.state.context.test = (hmZDraw.state.context.test & ~(3ull << 17)) | (1ull << 17);
+                    if (hmZb) hmZDraw.state.context.test = (hmZDraw.state.context.test & ~(3ull << 17)) | (1ull << 17);
+                    if (hmTo) hmZDraw.state.prim.tme = 0;
+                    if (hmAo) { hmZDraw.state.prim.abe = 0; hmZDraw.state.context.test &= ~1ull; }
                     submitted = gpu->DrawPrimitive(hmZDraw, false, &reason, palette);
                     // z_bypass applied
                 } else {

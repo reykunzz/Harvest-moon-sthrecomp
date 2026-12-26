@@ -441,6 +441,8 @@ public class GameActivity extends NativeActivity {
     private TextView hmLogText;
     private TextView hmBackendBtn;
     private TextView hmZBypassBtn;
+    private TextView hmTmeBtn;
+    private TextView hmAbBtn;
     private FrameLayout hmLogPanel;
     private static final String HM_CFG_PATH = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_sth_config.ini";
     private static final String HM_VK_LOG = "/storage/emulated/0/Android/data/com.ps2x.runner/files/hm_vk.log";
@@ -641,6 +643,28 @@ public class GameActivity extends NativeActivity {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         zp.setMargins(0, 0, dp(6), 0);
         btns.addView(hmZBypassBtn, zp);
+
+        hmTmeBtn = hmMakePill(hmReadKeyBool("tme_off") ? "TEX: OFF" : "TEX: ON", 0xFF7C3AED, v -> {
+            boolean next = !hmReadKeyBool("tme_off");
+            hmWriteKey("tme_off", next ? "1" : "0");
+            hmTmeBtn.setText(next ? "TEX: OFF" : "TEX: ON");
+            Toast.makeText(this, next ? "TEXTURES OFF (live!)" : "TEXTURES ON (live!)", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tp.setMargins(0, 0, dp(6), 0);
+        btns.addView(hmTmeBtn, tp);
+
+        hmAbBtn = hmMakePill(hmReadKeyBool("ab_off") ? "AT: OFF" : "AT: ON", 0xFFDC2626, v -> {
+            boolean next = !hmReadKeyBool("ab_off");
+            hmWriteKey("ab_off", next ? "1" : "0");
+            hmAbBtn.setText(next ? "AT: OFF" : "AT: ON");
+            Toast.makeText(this, next ? "ALPHA/BLEND OFF (live!)" : "ALPHA/BLEND ON (live!)", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ap.setMargins(0, 0, dp(6), 0);
+        btns.addView(hmAbBtn, ap);
 
         TextView closeBtn = hmMakePill("TUTUP", 0xFF475569, v -> hmLogPanel.setVisibility(View.GONE));
         btns.addView(closeBtn);
