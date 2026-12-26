@@ -471,7 +471,7 @@ class GSDiligentBackend final : public GSRasterBackend
                 GSPrimitiveBatch hmDraw = draw;
                 {
                     const auto &hc = hmDraw.state.context;
-                    if (hmDraw.state.prim.tme && hc.tex0.tfx == 0 && (hc.frame.fbp == 0u || hc.frame.fbp == 70u)) {
+                    if (hmDraw.state.prim.type != 6u && hmDraw.state.prim.tme && hc.tex0.tfx == 0 && (hc.frame.fbp == 0u || hc.frame.fbp == 70u)) {
                         bool allZero = true;
                         for (uint32_t vi = 0; vi < hmDraw.vertexCount && vi < 3u; ++vi) {
                             if (hmDraw.vertices[vi].r || hmDraw.vertices[vi].g || hmDraw.vertices[vi].b) { allZero = false; break; }
