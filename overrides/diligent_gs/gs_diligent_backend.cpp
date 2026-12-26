@@ -481,6 +481,14 @@ class GSDiligentBackend final : public GSRasterBackend
         {
             const auto downloadsBefore = profiling ? readbacks.load() : 0;
             const auto downloadNsBefore = readbackNs;
+            if (draw.state.context.frame.psm == 2u && draw.state.context.frame.fbp == 337u) {
+                static uint64_t hmSkipCt16 = 0;
+                if ((++hmSkipCt16 % 5000) == 1) {
+                    char sb[128]; std::snprintf(sb, sizeof(sb), "[hm-vk-skip-ct16] skipped=%llu\n", (unsigned long long)hmSkipCt16);
+                    hm_vk_log(sb);
+                }
+                return;
+            }
             EnsureCPU(CpuUse::Fallback);
             const auto cpuStart = profiling ? Clock::now() : Clock::time_point{};
             {
@@ -499,14 +507,6 @@ class GSDiligentBackend final : public GSRasterBackend
                           v0.q, v1.q, v2.q, v0.s, v1.s, v0.t, v1.t);
                       hm_vk_log(b); }
                 }
-            }
-            if (draw.state.context.frame.psm == 2u && draw.state.context.frame.fbp == 337u) {
-                static uint64_t hmSkipCt16 = 0;
-                if ((++hmSkipCt16 % 5000) == 1) {
-                    char sb[128]; std::snprintf(sb, sizeof(sb), "[hm-vk-skip-ct16] skipped=%llu\n", (unsigned long long)hmSkipCt16);
-                    hm_vk_log(sb);
-                }
-                return;
             }
             cpu.Submit(draw);
             if (profiling) ProfileFallback(draw, Elapsed(cpuStart), reason, downloadsBefore, downloadNsBefore);
@@ -808,7 +808,7 @@ public:
                     }
                 }
             }
-            if ((++presentationSequence % 60) == 1) {
+            if ((++presentationSequence % 30) == 1) {
                 char b[256];
                 uint32_t nzPx = 0; uint8_t maxRgb = 0;
                 if (frame) {
